@@ -11,69 +11,105 @@
 
 <PageTitle>菜单管理</PageTitle>
 
-<h2 style="margin-bottom: 16px;">菜单管理</h2>
-
-<div style="margin-bottom: 16px;">
-    <Button Type="@ButtonType.Primary" OnClick="OpenCreate">新建菜单</Button>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">菜单管理</h3>
+    <button class="btn btn-primary" @onclick="OpenCreate">新建菜单</button>
 </div>
 
-<Table TItem="MenuRow" DataSource="@_rows" Loading="@_loading" Size="TableSize.Middle">
-    <ChildContent Context="row">
-        <PropertyColumn Property="c => c.IndentName" Title="名称" />
-        <PropertyColumn Property="c => c.Path" Title="路径" />
-        <PropertyColumn Property="c => c.Icon" Title="图标" />
-        <PropertyColumn Property="c => c.SortOrder" Title="排序" />
-        <PropertyColumn Property="c => c.VisibleText" Title="可见" />
-        <ActionColumn Title="操作">
-            <Button Size="ButtonSize.Small" OnClick="@(() => OpenEdit(row))">编辑</Button>
-            <Button Size="ButtonSize.Small" Danger="true"
-                    style="margin-left: 6px;"
-                    OnClick="@(() => DeleteAsync(row))">删除</Button>
-        </ActionColumn>
-    </ChildContent>
-</Table>
-
-<Modal Title="@_modalTitle" Visible="@_visible" OnOk="SaveAsync" OnCancel="CloseModal"
-       ConfirmLoading="@_saving" DestroyOnClose>
-    <div style="margin-bottom: 12px;">
-        <label style="display: block; margin-bottom: 4px; font-weight: 500;">名称</label>
-        <Input TValue="string" @bind-Value="_model.Name" Placeholder="菜单名称" />
-    </div>
-    <div style="margin-bottom: 12px;">
-        <label style="display: block; margin-bottom: 4px; font-weight: 500;">路径</label>
-        <Input TValue="string" @bind-Value="_model.Path" Placeholder="/services" />
-    </div>
-    <div style="margin-bottom: 12px;">
-        <label style="display: block; margin-bottom: 4px; font-weight: 500;">图标</label>
-        <Input TValue="string" @bind-Value="_model.Icon" Placeholder="dashboard" />
-    </div>
-    <div style="margin-bottom: 12px;">
-        <label style="display: block; margin-bottom: 4px; font-weight: 500;">父级菜单</label>
-        <select class="ant-input" style="width: 100%; padding: 6px;"
-                @onchange="e => _model.ParentId = string.IsNullOrEmpty(e.Value?.ToString()) ? (Guid?)null : Guid.Parse(e.Value.ToString())">
-            <option value="">-- 无（顶级菜单） --</option>
-            @foreach (var m in _parentOptions)
+<div class="table-responsive">
+    <table class="table table-striped table-hover align-middle">
+        <thead class="table-light">
+            <tr>
+                <th>名称</th>
+                <th>路径</th>
+                <th>图标</th>
+                <th>排序</th>
+                <th>可见</th>
+                <th style="width: 160px;">操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in _rows)
             {
-                <option value="@m.Id" selected="@(_model.ParentId == m.Id)">
-                    @m.Name
-                </option>
+                <tr>
+                    <td>@row.IndentName</td>
+                    <td>@row.Path</td>
+                    <td>@row.Icon</td>
+                    <td>@row.SortOrder</td>
+                    <td>
+                        @if (row.Visible)
+                        {
+                            <span class="badge bg-success">是</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">否</span>
+                        }
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary me-1" @onclick="() => OpenEdit(row)">编辑</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(row)">删除</button>
+                    </td>
+                </tr>
             }
-        </select>
+        </tbody>
+    </table>
+</div>
+
+@if (_visible)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">@_modalTitle</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">名称</label>
+                        <input class="form-control" @bind="_model.Name" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">路径</label>
+                        <input class="form-control" @bind="_model.Path" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">图标</label>
+                        <input class="form-control" @bind="_model.Icon" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">父级菜单</label>
+                        <select class="form-select"
+                                @onchange="e => _model.ParentId = string.IsNullOrEmpty(e.Value?.ToString()) ? (Guid?)null : Guid.Parse(e.Value.ToString())">
+                            <option value="">-- 无（顶级菜单） --</option>
+                            @foreach (var m in _parentOptions)
+                            {
+                                <option value="@m.Id" selected="@(_model.ParentId == m.Id)">@m.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">排序</label>
+                        <input type="number" class="form-control" @bind="_model.SortOrder" />
+                    </div>
+                    <div class="form-check mb-2">
+                        <input type="checkbox" class="form-check-input" id="menuVisible" @bind="_model.Visible" />
+                        <label class="form-check-label" for="menuVisible">可见</label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="CloseModal">取消</button>
+                    <button class="btn btn-primary" disabled="@_saving" @onclick="SaveAsync">保存</button>
+                </div>
+            </div>
+        </div>
     </div>
-    <div style="margin-bottom: 12px;">
-        <label style="display: block; margin-bottom: 4px; font-weight: 500;">排序</label>
-        <Input TValue="int" @bind-Value="_model.SortOrder" />
-    </div>
-    <div style="margin-bottom: 12px;">
-        <label style="display: block; margin-bottom: 4px; font-weight: 500;">可见</label>
-        <Switch @bind-Checked="_model.Visible" />
-    </div>
-</Modal>
+}
 
 @code {
     private List<MenuRow> _rows = new();
     private List<AppMenu> _parentOptions = new();
-    private bool _loading = true;
     private bool _visible = false;
     private bool _saving = false;
     private bool _isEdit = false;
@@ -81,19 +117,14 @@
     private MenuModel _model = new MenuModel();
     private Guid? _editingId;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await LoadAsync();
-    }
+    protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
-        _loading = true;
         using var db = DbFactory.CreateDbContext();
         var all = await db.AppMenus.OrderBy(m => m.SortOrder).ToListAsync();
         _rows = Flatten(all, null, 0, "");
         _parentOptions = all.Where(m => m.ParentId == null).ToList();
-        _loading = false;
     }
 
     private List<MenuRow> Flatten(List<AppMenu> all, Guid? parentId, int level, string prefix)
@@ -110,7 +141,6 @@
                 Icon = m.Icon ?? "",
                 SortOrder = m.SortOrder,
                 Visible = m.Visible,
-                VisibleText = m.Visible ? "是" : "否",
                 ParentId = m.ParentId
             });
             result.AddRange(Flatten(all, m.Id, level + 1, prefix + "  "));
@@ -144,15 +174,11 @@
         _visible = true;
     }
 
-    private void CloseModal()
-    {
-        _visible = false;
-    }
+    private void CloseModal() => _visible = false;
 
     private async Task SaveAsync()
     {
         if (string.IsNullOrWhiteSpace(_model.Name)) return;
-
         _saving = true;
         try
         {
@@ -161,7 +187,6 @@
             {
                 var menu = await db.AppMenus.FirstOrDefaultAsync(m => m.Id == _editingId.Value);
                 if (menu == null) return;
-
                 menu.Name = _model.Name;
                 menu.Path = _model.Path;
                 menu.Icon = _model.Icon;
@@ -185,10 +210,7 @@
             _visible = false;
             await LoadAsync();
         }
-        finally
-        {
-            _saving = false;
-        }
+        finally { _saving = false; }
     }
 
     private async Task DeleteAsync(MenuRow row)
@@ -212,7 +234,6 @@
         public string Icon { get; set; }
         public int SortOrder { get; set; }
         public bool Visible { get; set; }
-        public string VisibleText { get; set; }
         public Guid? ParentId { get; set; }
     }
 

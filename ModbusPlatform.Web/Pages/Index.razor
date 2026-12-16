@@ -9,59 +9,78 @@
 
 <PageTitle>首页</PageTitle>
 
-<h2 style="margin-bottom: 24px; color: #001529;">欢迎使用 Modbus 管理平台</h2>
+<h3 class="mb-4">欢迎使用 Modbus 管理平台</h3>
 
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px;">
-    <Card>
-        <div style="text-align: center;">
-            <div style="font-size: 14px; color: #666;">服务总数</div>
-            <div style="font-size: 32px; font-weight: 600; margin-top: 8px; color: #1890ff;">@_totalServices</div>
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">服务总数</div>
+                <div class="fs-2 fw-bold text-primary mt-2">@_totalServices</div>
+            </div>
         </div>
-    </Card>
-    <Card>
-        <div style="text-align: center;">
-            <div style="font-size: 14px; color: #666;">运行中</div>
-            <div style="font-size: 32px; font-weight: 600; margin-top: 8px; color: #52c41a;">@_runningCount</div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">运行中</div>
+                <div class="fs-2 fw-bold text-success mt-2">@_runningCount</div>
+            </div>
         </div>
-    </Card>
-    <Card>
-        <div style="text-align: center;">
-            <div style="font-size: 14px; color: #666;">Server 数量</div>
-            <div style="font-size: 32px; font-weight: 600; margin-top: 8px;">@_serverCount</div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Server 数量</div>
+                <div class="fs-2 fw-bold text-info mt-2">@_serverCount</div>
+            </div>
         </div>
-    </Card>
-    <Card>
-        <div style="text-align: center;">
-            <div style="font-size: 14px; color: #666;">Master 数量</div>
-            <div style="font-size: 32px; font-weight: 600; margin-top: 8px;">@_masterCount</div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card text-center h-100">
+            <div class="card-body">
+                <div class="text-muted small">Master 数量</div>
+                <div class="fs-2 fw-bold text-warning mt-2">@_masterCount</div>
+            </div>
         </div>
-    </Card>
+    </div>
 </div>
 
-<Card Title="快速入口">
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
-        <a href="/services" style="display: block; padding: 24px; background: #f0f5ff; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
-            <div style="font-size: 28px; margin-bottom: 8px;">🔌</div>
-            <div style="font-weight: 500; color: #001529;">服务管理</div>
-            <div style="color: #999; font-size: 12px; margin-top: 4px;">配置 Server 和 Master</div>
-        </a>
-        <a href="/monitor" style="display: block; padding: 24px; background: #f6ffed; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
-            <div style="font-size: 28px; margin-bottom: 8px;">📊</div>
-            <div style="font-weight: 500; color: #001529;">实时监控</div>
-            <div style="color: #999; font-size: 12px; margin-top: 4px;">查看数据点当前值</div>
-        </a>
-        <a href="/sys/users" style="display: block; padding: 24px; background: #fff7e6; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
-            <div style="font-size: 28px; margin-bottom: 8px;">👥</div>
-            <div style="font-weight: 500; color: #001529;">用户管理</div>
-            <div style="color: #999; font-size: 12px; margin-top: 4px;">管理系统用户</div>
-        </a>
-        <a href="/sys/roles" style="display: block; padding: 24px; background: #fff1f0; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
-            <div style="font-size: 28px; margin-bottom: 8px;">🔐</div>
-            <div style="font-weight: 500; color: #001529;">角色管理</div>
-            <div style="color: #999; font-size: 12px; margin-top: 4px;">配置角色与权限</div>
-        </a>
+<div class="card">
+    <div class="card-header bg-white fw-semibold">快速入口</div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-6 col-md-3">
+                <a href="/services" class="d-block p-3 text-center text-decoration-none rounded bg-light border">
+                    <div class="fs-3 mb-1">🔌</div>
+                    <div class="fw-semibold text-dark">服务管理</div>
+                    <div class="text-muted small">配置 Server 和 Master</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-3">
+                <a href="/monitor" class="d-block p-3 text-center text-decoration-none rounded bg-light border">
+                    <div class="fs-3 mb-1">📊</div>
+                    <div class="fw-semibold text-dark">实时监控</div>
+                    <div class="text-muted small">查看数据点当前值</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-3">
+                <a href="/sys/users" class="d-block p-3 text-center text-decoration-none rounded bg-light border">
+                    <div class="fs-3 mb-1">👥</div>
+                    <div class="fw-semibold text-dark">用户管理</div>
+                    <div class="text-muted small">管理系统用户</div>
+                </a>
+            </div>
+            <div class="col-6 col-md-3">
+                <a href="/sys/roles" class="d-block p-3 text-center text-decoration-none rounded bg-light border">
+                    <div class="fs-3 mb-1">🔐</div>
+                    <div class="fw-semibold text-dark">角色管理</div>
+                    <div class="text-muted small">配置角色与权限</div>
+                </a>
+            </div>
+        </div>
     </div>
-</Card>
+</div>
 
 @code {
     private int _totalServices;
@@ -70,11 +89,6 @@
     private int _masterCount;
 
     protected override async Task OnInitializedAsync()
-    {
-        await LoadStatsAsync();
-    }
-
-    private async Task LoadStatsAsync()
     {
         using var db = DbFactory.CreateDbContext();
         var services = await db.ModbusServices.ToListAsync();

@@ -4,36 +4,35 @@
 @using ModbusPlatform.Domain.Entities
 @inject IMenuService MenuService
 
-<div style="height: 100%; background: #001529; min-height: 100vh;">
-    <div style="padding: 20px 16px; color: #fff; font-size: 18px; font-weight: 600; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1);">
-        Modbus 平台
+<div class="d-flex flex-column flex-shrink-0 p-2 bg-dark text-white" style="width: 220px; min-height: 100vh;">
+    <div class="px-2 py-3 mb-2 border-bottom border-secondary">
+        <span class="fs-5 fw-semibold">Modbus 平台</span>
     </div>
-    <Menu Mode="MenuMode.Inline" Theme="MenuTheme.Dark">
+    <ul class="nav nav-pills flex-column mb-auto">
         @foreach (var menu in _menus)
         {
             if (menu.Children != null && menu.Children.Count > 0)
             {
-                <SubMenu Title="@menu.Name">
+                <li class="nav-item mb-1">
+                    <div class="text-secondary small px-3 py-1">@menu.Name</div>
                     @foreach (var child in menu.Children)
                     {
-                        <MenuItem>
-                            <a href="@child.Path" style="color: #fff; text-decoration: none; display: block; padding: 8px 16px;">
-                                @child.Name
-                            </a>
-                        </MenuItem>
+                        <a href="@child.Path" class="nav-link text-white">
+                            @child.Name
+                        </a>
                     }
-                </SubMenu>
+                </li>
             }
             else
             {
-                <MenuItem>
-                    <a href="@menu.Path" style="color: #fff; text-decoration: none; display: block; padding: 8px 16px;">
+                <li class="nav-item mb-1">
+                    <a href="@menu.Path" class="nav-link text-white">
                         @menu.Name
                     </a>
-                </MenuItem>
+                </li>
             }
         }
-    </Menu>
+    </ul>
 </div>
 
 @code {
@@ -54,7 +53,8 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[NavMenu] load failed: {ex.Message}");
+            System.Console.WriteLine($"[NavMenu] load failed: {ex.Message}");
         }
     }
 }
+

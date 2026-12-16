@@ -1,4 +1,6 @@
 ﻿# ModbusPlatform
+用户名：admin
+密码：Admin@123
 
 基于 .NET 5.0 的 Modbus 服务与主站一体化管理平台，Blazor Server 后台管理界面。
 

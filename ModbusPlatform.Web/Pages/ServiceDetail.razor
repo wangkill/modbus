@@ -287,7 +287,7 @@ else
         }
         else
         {
-            Console.WriteLine("[ServiceDetail] 写入失败（服务未运行或 UnitId 不匹配）");
+            System.Console.WriteLine("[ServiceDetail] 写入失败（服务未运行或 UnitId 不匹配）");
         }
 
         StateHasChanged();
@@ -296,14 +296,14 @@ else
     private async Task StartAsync()
     {
         try { await RuntimeManager.StartAsync(Id); }
-        catch (Exception ex) { Console.WriteLine($"Start failed: {ex.Message}"); }
+        catch (Exception ex) { System.Console.WriteLine($"Start failed: {ex.Message}"); }
         await ReloadAsync();
     }
 
     private async Task StopAsync()
     {
         try { await RuntimeManager.StopAsync(Id); }
-        catch (Exception ex) { Console.WriteLine($"Stop failed: {ex.Message}"); }
+        catch (Exception ex) { System.Console.WriteLine($"Stop failed: {ex.Message}"); }
         await ReloadAsync();
     }
 
@@ -379,5 +379,6 @@ else
         await ReloadAsync();
     }
 }
+
 
 

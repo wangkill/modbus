@@ -65,14 +65,14 @@
 
 @code {
     private List<MonitorItem> _items = new();
-    private Timer _timer;
+    private System.Threading.Timer _timer;
 
     protected override async Task OnInitializedAsync()
     {
         await ReloadMetaAsync();
         RefreshValues();
 
-        _timer = new Timer(_ => InvokeAsync(() =>
+        _timer = new System.Threading.Timer(_ => InvokeAsync(() =>
         {
             RefreshValues();
             StateHasChanged();
@@ -134,5 +134,6 @@
         public bool IsRunning { get; set; }
     }
 }
+
 
 

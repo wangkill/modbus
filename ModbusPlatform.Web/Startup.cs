@@ -1,10 +1,10 @@
-﻿using Microsoft.AspNetCore.Http;
-using System;
+﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -55,8 +55,6 @@ namespace ModbusPlatform.Web
 
             services.AddAuthorization();
 
-            services.AddAntDesign();
-
             services.AddAntiforgery(options =>
             {
                 options.Cookie.Path = "/";
@@ -64,6 +62,7 @@ namespace ModbusPlatform.Web
                 options.Cookie.SameSite = SameSiteMode.Lax;
             });
 
+            services.AddBootstrapBlazor();
             services.AddRazorPages();
             services.AddServerSideBlazor();
             services.AddSingleton<WeatherForecastService>();
@@ -98,6 +97,7 @@ namespace ModbusPlatform.Web
             var dbFactory = app.ApplicationServices.GetRequiredService<IDbContextFactory<AppDbContext>>();
             using (var db = dbFactory.CreateDbContext())
             {
+                Console.WriteLine($"[Startup] Database Path: {System.IO.Path.GetFullPath(db.Database.GetDbConnection().DataSource)}");
                 db.Database.Migrate();
                 SeedData(db);
             }
@@ -113,51 +113,106 @@ namespace ModbusPlatform.Web
 
         private static void SeedRbac(AppDbContext db)
         {
-            if (!db.AppMenus.Any())
+            void EnsureMenu(string name, string icon, string path, int sortOrder, Guid? parentId = null)
             {
-                var dashboard = new AppMenu { Name = "首页", Icon = "dashboard", Path = "/", SortOrder = 1 };
-                var servicesMenu = new AppMenu { Name = "服务管理", Icon = "api", Path = "/services", SortOrder = 2 };
-                var monitor = new AppMenu { Name = "实时监控", Icon = "monitor", Path = "/monitor", SortOrder = 3 };
-                var system = new AppMenu { Name = "系统管理", Icon = "setting", Path = "/system", SortOrder = 4 };
-
-                var users = new AppMenu { Name = "用户管理", Icon = "user", Path = "/sys/users", Parent = system, SortOrder = 1 };
-                var roles = new AppMenu { Name = "角色管理", Icon = "team", Path = "/sys/roles", Parent = system, SortOrder = 2 };
-                var menus = new AppMenu { Name = "菜单管理", Icon = "menu", Path = "/sys/menus", Parent = system, SortOrder = 3 };
-
-                db.AppMenus.AddRange(dashboard, servicesMenu, monitor, system, users, roles, menus);
-                db.SaveChanges();
+                var menu = db.AppMenus.FirstOrDefault(m => m.Name == name);
+                if (menu == null)
+                {
+                    db.AppMenus.Add(new AppMenu
+                    {
+                        Name = name,
+                        Icon = icon,
+                        Path = path,
+                        SortOrder = sortOrder,
+                        ParentId = parentId,
+                        Visible = true
+                    });
+                    db.SaveChanges();
+                }
+                else
+                {
+                    var changed = false;
+                    if (menu.Path != path) { menu.Path = path; changed = true; }
+                    if (menu.Icon != icon) { menu.Icon = icon; changed = true; }
+                    if (menu.SortOrder != sortOrder) { menu.SortOrder = sortOrder; changed = true; }
+                    if (menu.ParentId != parentId) { menu.ParentId = parentId; changed = true; }
+                    if (!menu.Visible) { menu.Visible = true; changed = true; }
+                    if (changed) db.SaveChanges();
+                }
             }
 
-            if (!db.AppRoles.Any())
+            EnsureMenu("首页", "dashboard", "/", 1);
+            EnsureMenu("服务管理", "api", "/services", 2);
+            EnsureMenu("实时监控", "monitor", "/monitor", 3);
+            EnsureMenu("系统管理", "setting", "/system", 4);
+            var systemMenu = db.AppMenus.First(m => m.Name == "系统管理");
+            EnsureMenu("用户管理", "user", "/sys/users", 1, systemMenu.Id);
+            EnsureMenu("角色管理", "team", "/sys/roles", 2, systemMenu.Id);
+            EnsureMenu("菜单管理", "menu", "/sys/menus", 3, systemMenu.Id);
+
+            var adminRole = db.AppRoles.FirstOrDefault(r => r.Name == "Administrator");
+            if (adminRole == null)
             {
-                var adminRole = new AppRole { Name = "Administrator", Description = "系统管理员" };
+                adminRole = new AppRole { Name = "Administrator", Description = "系统管理员" };
                 db.AppRoles.Add(adminRole);
                 db.SaveChanges();
-
-                var allMenus = db.AppMenus.ToList();
-                foreach (var m in allMenus)
-                    db.RoleMenus.Add(new RoleMenu { RoleId = adminRole.Id, MenuId = m.Id });
-                db.SaveChanges();
             }
 
-            if (!db.AppUsers.Any())
+            var allMenuIds = db.AppMenus.Select(m => m.Id).ToList();
+            var existingRoleMenuIds = db.RoleMenus
+                .Where(rm => rm.RoleId == adminRole.Id)
+                .Select(rm => rm.MenuId)
+                .ToList();
+
+            foreach (var mid in allMenuIds.Except(existingRoleMenuIds))
+                db.RoleMenus.Add(new RoleMenu { RoleId = adminRole.Id, MenuId = mid });
+            db.SaveChanges();
+
+            var hasher = new PasswordHasher<AppUser>();
+            var admin = db.AppUsers
+                .Include(u => u.UserRoles)
+                .FirstOrDefault(u => u.UserName == "admin");
+
+            if (admin == null)
             {
-                var hasher = new PasswordHasher<AppUser>();
-                var admin = new AppUser
+                admin = new AppUser
                 {
                     UserName = "admin",
                     DisplayName = "管理员",
                     Enabled = true
                 };
                 admin.PasswordHash = hasher.HashPassword(admin, "Admin@123");
-
                 db.AppUsers.Add(admin);
                 db.SaveChanges();
+            }
+            else
+            {
+                var verify = string.IsNullOrEmpty(admin.PasswordHash)
+                    ? PasswordVerificationResult.Failed
+                    : hasher.VerifyHashedPassword(admin, admin.PasswordHash, "Admin@123");
 
-                var role = db.AppRoles.First(r => r.Name == "Administrator");
-                db.UserRoles.Add(new UserRole { UserId = admin.Id, RoleId = role.Id });
+                if (verify == PasswordVerificationResult.Failed)
+                {
+                    admin.PasswordHash = hasher.HashPassword(admin, "Admin@123");
+                    Console.WriteLine("[SeedRbac] admin password reset to Admin@123");
+                }
+
+                if (!admin.Enabled)
+                {
+                    admin.Enabled = true;
+                    Console.WriteLine("[SeedRbac] admin re-enabled");
+                }
+
                 db.SaveChanges();
             }
+
+            if (!db.UserRoles.Any(ur => ur.UserId == admin.Id && ur.RoleId == adminRole.Id))
+            {
+                db.UserRoles.Add(new UserRole { UserId = admin.Id, RoleId = adminRole.Id });
+                db.SaveChanges();
+            }
+
+            Console.WriteLine("[SeedRbac] Admin account ready: admin / Admin@123");
         }
 
         private static void SeedModbusDemo(AppDbContext db)
@@ -265,9 +320,3 @@ namespace ModbusPlatform.Web
         }
     }
 }
-
-
-
-
-
-
