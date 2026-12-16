@@ -1,11 +1,7 @@
 ﻿@page "/services/edit"
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @page "/services/edit/{Id:guid}"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System
-@using System.Linq
 @using System.Threading.Tasks
 @using Microsoft.EntityFrameworkCore
 @using ModbusPlatform.Domain.Entities
@@ -16,103 +12,118 @@
 
 <PageTitle>@(_isNew ? "新建服务" : "编辑服务")</PageTitle>
 
-<h1>@(_isNew ? "新建服务" : "编辑服务")</h1>
-
-@if (_service == null)
-{
-    <p><em>加载中...</em></p>
-}
-else
-{
-    <div class="mb-3">
-        <label class="form-label">名称</label>
-        <input class="form-control" @bind="_service.Name" />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">描述</label>
-        <input class="form-control" @bind="_service.Description" />
-    </div>
-    <div class="mb-3">
-        <label class="form-label">角色</label>
-        <select class="form-select" @bind="_service.Role">
-            <option value="@ModbusRole.Server">Server（对外提供服务）</option>
-            <option value="@ModbusRole.Master">Master（主动采集）</option>
-        </select>
-    </div>
-    <div class="mb-3">
-        <label class="form-label">传输方式</label>
-        <select class="form-select" @bind="_service.TransportType">
-            <option value="@ModbusTransportType.Tcp">TCP</option>
-            @if (_service.Role == ModbusRole.Master)
-            {
-                <option value="@ModbusTransportType.Rtu">RTU（串口）</option>
-            }
-        </select>
+<div class="ref-page">
+    <div class="ref-toolbar">
+        <div class="ref-toolbar-left">
+            <h5 class="ref-toolbar-title">@(_isNew ? "新建 Modbus 服务" : "编辑 Modbus 服务")</h5>
+        </div>
+        <div class="ref-toolbar-right">
+            <a class="ref-btn" href="/services">返回列表</a>
+        </div>
     </div>
 
-    @if (_service.TransportType == ModbusTransportType.Rtu)
+    @if (_service == null)
     {
-        <div class="mb-3">
-            <label class="form-label">串口</label>
-            <input class="form-control" @bind="_service.SerialPortName" placeholder="COM1" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label">波特率</label>
-            <input type="number" class="form-control" @bind="_service.BaudRate" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label">数据位</label>
-            <input type="number" class="form-control" @bind="_service.DataBits" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label">校验</label>
-            <select class="form-select" @bind="_service.Parity">
-                <option value="@SerialParity.None">None</option>
-                <option value="@SerialParity.Odd">Odd</option>
-                <option value="@SerialParity.Even">Even</option>
-            </select>
-        </div>
-        <div class="mb-3">
-            <label class="form-label">停止位</label>
-            <select class="form-select" @bind="_service.StopBits">
-                <option value="@SerialStopBits.One">1</option>
-                <option value="@SerialStopBits.Two">2</option>
-            </select>
-        </div>
+        <div class="text-muted py-4 text-center">加载中...</div>
     }
     else
     {
-        <div class="mb-3">
-            <label class="form-label">Host</label>
-            <input class="form-control" @bind="_service.Host" placeholder="127.0.0.1" />
-        </div>
-        <div class="mb-3">
-            <label class="form-label">Port</label>
-            <input type="number" class="form-control" @bind="_service.Port" />
+        <div class="row g-3" style="max-width: 720px;">
+            <div class="col-12">
+                <label class="form-label">名称</label>
+                <input class="form-control" @bind="_service.Name" />
+            </div>
+            <div class="col-12">
+                <label class="form-label">描述</label>
+                <input class="form-control" @bind="_service.Description" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">角色</label>
+                <select class="form-select" @bind="_service.Role">
+                    <option value="@ModbusRole.Server">Server（对外提供寄存器数据）</option>
+                    <option value="@ModbusRole.Master">Master（主动采集外部设备）</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">传输方式</label>
+                <select class="form-select" @bind="_service.TransportType">
+                    <option value="@ModbusTransportType.Tcp">TCP</option>
+                    @if (_service.Role == ModbusRole.Master)
+                    {
+                        <option value="@ModbusTransportType.Rtu">RTU（串口）</option>
+                    }
+                </select>
+            </div>
+
+            @if (_service.TransportType == ModbusTransportType.Rtu)
+            {
+                <div class="col-md-6">
+                    <label class="form-label">串口</label>
+                    <input class="form-control" @bind="_service.SerialPortName" placeholder="COM1" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">波特率</label>
+                    <input type="number" class="form-control" @bind="_service.BaudRate" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">数据位</label>
+                    <input type="number" class="form-control" @bind="_service.DataBits" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">校验</label>
+                    <select class="form-select" @bind="_service.Parity">
+                        <option value="@SerialParity.None">None</option>
+                        <option value="@SerialParity.Odd">Odd</option>
+                        <option value="@SerialParity.Even">Even</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">停止位</label>
+                    <select class="form-select" @bind="_service.StopBits">
+                        <option value="@SerialStopBits.One">1</option>
+                        <option value="@SerialStopBits.Two">2</option>
+                    </select>
+                </div>
+            }
+            else
+            {
+                <div class="col-md-8">
+                    <label class="form-label">Host</label>
+                    <input class="form-control" @bind="_service.Host" placeholder="127.0.0.1" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">Port</label>
+                    <input type="number" class="form-control" @bind="_service.Port" />
+                </div>
+            }
+
+            <div class="col-md-6">
+                <label class="form-label">站号 / UnitId</label>
+                <input type="number" class="form-control" @bind="_service.UnitId" />
+            </div>
+
+            @if (_service.Role == ModbusRole.Master)
+            {
+                <div class="col-md-6">
+                    <label class="form-label">轮询周期 (ms)</label>
+                    <input type="number" class="form-control" @bind="_service.PollingIntervalMs" />
+                </div>
+            }
+
+            <div class="col-12">
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="serviceEnabled" @bind="_service.Enabled" />
+                    <label class="form-check-label" for="serviceEnabled">启用（启动时自动运行）</label>
+                </div>
+            </div>
+
+            <div class="col-12 mt-4">
+                <button class="ref-btn ref-btn-primary" @onclick="SaveAsync">保存</button>
+                <button class="ref-btn ms-2" @onclick="Cancel">取消</button>
+            </div>
         </div>
     }
-
-    <div class="mb-3">
-        <label class="form-label">默认 UnitId / 目标站号</label>
-        <input type="number" class="form-control" @bind="_service.UnitId" />
-    </div>
-
-    @if (_service.Role == ModbusRole.Master)
-    {
-        <div class="mb-3">
-            <label class="form-label">轮询周期 (ms)</label>
-            <input type="number" class="form-control" @bind="_service.PollingIntervalMs" />
-        </div>
-    }
-
-    <div class="mb-3 form-check">
-        <input type="checkbox" class="form-check-input" @bind="_service.Enabled" />
-        <label class="form-check-label">启用（程序启动时自动运行）</label>
-    </div>
-
-    <button class="btn btn-primary" @onclick="SaveAsync">保存</button>
-    <button class="btn btn-secondary" @onclick="Cancel">取消</button>
-}
+</div>
 
 @code {
     [Parameter] public Guid? Id { get; set; }
@@ -152,27 +163,19 @@ else
     private async Task SaveAsync()
     {
         using var db = DbFactory.CreateDbContext();
-
         _service.UpdatedAt = DateTime.UtcNow;
 
         if (Id.HasValue)
-        {
             db.ModbusServices.Update(_service);
-        }
         else
         {
             _service.CreatedAt = DateTime.UtcNow;
             db.ModbusServices.Add(_service);
         }
-        await db.SaveChangesAsync();
 
+        await db.SaveChangesAsync();
         Nav.NavigateTo($"/services/detail/{_service.Id}");
     }
 
-    private void Cancel()
-    {
-        Nav.NavigateTo("/services");
-    }
+    private void Cancel() => Nav.NavigateTo("/services");
 }
-
-

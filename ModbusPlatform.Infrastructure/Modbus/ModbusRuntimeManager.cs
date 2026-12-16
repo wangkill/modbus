@@ -38,7 +38,6 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 using var db = _dbFactory.CreateDbContext();
 
                 var service = await db.ModbusServices
-                    .Include(s => s.Units).ThenInclude(u => u.DataPoints)
                     .Include(s => s.DataPoints)
                     .FirstOrDefaultAsync(s => s.Id == serviceId, ct);
 
@@ -50,17 +49,15 @@ namespace ModbusPlatform.Infrastructure.Modbus
                     if (service.TransportType != ModbusTransportType.Tcp)
                         throw new NotSupportedException("Server currently only supports TCP transport.");
 
-                    var units = service.Units.ToList();
-                    if (units.Count == 0)
+                    // 去掉 Unit 管理后：直接使用 Service.UnitId 作为默认站号，Service.DataPoints 作为寄存器数据源
+                    var defaultUnit = new ModbusUnit
                     {
-                        units.Add(new ModbusUnit
-                        {
-                            UnitId = service.UnitId,
-                            Description = "Auto-created default unit"
-                        });
-                    }
+                        UnitId = service.UnitId,
+                        Description = service.Name,
+                        DataPoints = service.DataPoints.ToList()
+                    };
 
-                    var endpoint = new ModbusServerEndpoint(service, units, _tagValueStore);
+                    var endpoint = new ModbusServerEndpoint(service, new[] { defaultUnit }, _tagValueStore);
                     endpoint.Start(ct);
                     _running[serviceId] = endpoint;
                 }

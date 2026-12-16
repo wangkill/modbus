@@ -9,21 +9,15 @@ namespace ModbusPlatform.Infrastructure.Persistence
 {
     public static class DbInitializer
     {
-        /// <summary>
-        /// 数据库迁移，并仅在数据库为空时写入首次初始化数据。
-        /// 后台管理数据（用户/角色/菜单）之后完全由 SQLite 保存，不再由启动代码覆盖。
-        /// </summary>
         public static void Initialize(AppDbContext db)
         {
             db.Database.Migrate();
 
-            // 只有用户、角色、菜单三张表都为空时才初始化 RBAC 默认数据
             if (!db.AppUsers.Any() && !db.AppRoles.Any() && !db.AppMenus.Any())
             {
                 SeedRbac(db);
             }
 
-            // 只有没有任何 Modbus 服务时才创建演示服务
             if (!db.ModbusServices.Any())
             {
                 SeedModbusDemo(db);
@@ -32,7 +26,6 @@ namespace ModbusPlatform.Infrastructure.Persistence
 
         private static void SeedRbac(AppDbContext db)
         {
-            // 1. 菜单
             var dashboard = new AppMenu { Name = "首页", Icon = "dashboard", Path = "/", SortOrder = 1, Visible = true };
             var services = new AppMenu { Name = "服务管理", Icon = "api", Path = "/services", SortOrder = 2, Visible = true };
             var monitor = new AppMenu { Name = "实时监控", Icon = "monitor", Path = "/monitor", SortOrder = 3, Visible = true };
@@ -48,20 +41,16 @@ namespace ModbusPlatform.Infrastructure.Persistence
             db.AppMenus.AddRange(users, roles, menus);
             db.SaveChanges();
 
-            // 2. 管理员角色
             var adminRole = new AppRole { Name = "Administrator", Description = "系统管理员" };
             db.AppRoles.Add(adminRole);
             db.SaveChanges();
 
-            // 3. 管理员角色拥有全部菜单
-            var allMenus = db.AppMenus.ToList();
-            foreach (var menu in allMenus)
+            foreach (var menu in db.AppMenus.ToList())
             {
                 db.RoleMenus.Add(new RoleMenu { RoleId = adminRole.Id, MenuId = menu.Id });
             }
             db.SaveChanges();
 
-            // 4. 默认管理员账号
             var hasher = new PasswordHasher<AppUser>();
             var admin = new AppUser
             {
@@ -94,9 +83,6 @@ namespace ModbusPlatform.Infrastructure.Persistence
                 Enabled = true
             };
 
-            var unit = new ModbusUnit { UnitId = 1, Description = "Default Unit" };
-            service.Units.Add(unit);
-
             var serverPoint = new ModbusDataPoint
             {
                 Name = "HR-100",
@@ -110,8 +96,6 @@ namespace ModbusPlatform.Infrastructure.Persistence
             };
 
             serverPoint.Service = service;
-            serverPoint.Unit = unit;
-            unit.DataPoints.Add(serverPoint);
             service.DataPoints.Add(serverPoint);
 
             db.ModbusServices.Add(service);
