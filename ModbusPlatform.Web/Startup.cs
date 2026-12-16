@@ -54,6 +54,8 @@ namespace ModbusPlatform.Web
 
             services.AddAuthorization();
 
+            services.AddAntDesign();
+
             services.AddRazorPages();
             services.AddServerSideBlazor();
             services.AddSingleton<WeatherForecastService>();
@@ -255,5 +257,6 @@ namespace ModbusPlatform.Web
         }
     }
 }
+
 
 
