@@ -1,0 +1,230 @@
+﻿@page "/sys/roles"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>角色管理</PageTitle>
+
+<h2 style="margin-bottom: 16px;">角色管理</h2>
+
+<div style="margin-bottom: 16px;">
+    <Button Type="@ButtonType.Primary" OnClick="OpenCreate">新建角色</Button>
+</div>
+
+<Table TItem="RoleRow" DataSource="@_rows" Loading="@_loading" Size="TableSize.Middle">
+    <ChildContent Context="row">
+        <PropertyColumn Property="c => c.Name" Title="角色名" />
+        <PropertyColumn Property="c => c.Description" Title="描述" />
+        <PropertyColumn Property="c => c.MenuNames" Title="已分配菜单" />
+        <ActionColumn Title="操作">
+            <Button Size="ButtonSize.Small" OnClick="@(() => OpenEdit(row))">编辑</Button>
+            <Button Size="ButtonSize.Small" Danger="true"
+                    style="margin-left: 6px;"
+                    OnClick="@(() => DeleteAsync(row))">删除</Button>
+        </ActionColumn>
+    </ChildContent>
+</Table>
+
+<Modal Title="@_modalTitle" Visible="@_visible" OnOk="SaveAsync" OnCancel="CloseModal"
+       ConfirmLoading="@_saving" DestroyOnClose>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">角色名</label>
+        <Input TValue="string" @bind-Value="_model.Name" Placeholder="角色名" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">描述</label>
+        <Input TValue="string" @bind-Value="_model.Description" Placeholder="描述" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 6px; font-weight: 500;">分配菜单</label>
+        <div style="max-height: 320px; overflow-y: auto; border: 1px solid #f0f0f0; border-radius: 4px; padding: 8px;">
+            @foreach (var item in _flatMenus)
+            {
+                <label style="display: block; padding: 4px 0; padding-left: @(item.Level * 20)px; cursor: pointer;">
+                    <input type="checkbox"
+                           checked="@_model.MenuIds.Contains(item.Id)"
+                           @onchange="e => ToggleMenu(item.Id, (bool)e.Value)"
+                           style="margin-right: 6px;" />
+                    @item.Name
+                </label>
+            }
+        </div>
+    </div>
+</Modal>
+
+@code {
+    private List<RoleRow> _rows = new();
+    private List<FlatMenu> _flatMenus = new();
+    private bool _loading = true;
+    private bool _visible = false;
+    private bool _saving = false;
+    private bool _isEdit = false;
+    private string _modalTitle = "新建角色";
+    private RoleModel _model = new RoleModel();
+    private Guid? _editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        using var db = DbFactory.CreateDbContext();
+
+        var allMenus = await db.AppMenus.OrderBy(m => m.SortOrder).ToListAsync();
+        _flatMenus = FlattenMenus(allMenus, null, 0);
+
+        var roles = await db.AppRoles
+            .Include(r => r.RoleMenus).ThenInclude(rm => rm.Menu)
+            .OrderBy(r => r.Name)
+            .ToListAsync();
+
+        _rows = roles.Select(r => new RoleRow
+        {
+            Id = r.Id,
+            Name = r.Name,
+            Description = r.Description ?? "",
+            MenuNames = string.Join(", ", r.RoleMenus.Select(rm => rm.Menu.Name)),
+            MenuIds = r.RoleMenus.Select(rm => rm.MenuId).ToList()
+        }).ToList();
+
+        _loading = false;
+    }
+
+    private List<FlatMenu> FlattenMenus(List<AppMenu> all, Guid? parentId, int level)
+    {
+        var result = new List<FlatMenu>();
+        foreach (var m in all.Where(x => x.ParentId == parentId).OrderBy(x => x.SortOrder))
+        {
+            result.Add(new FlatMenu { Id = m.Id, Name = m.Name, Level = level });
+            result.AddRange(FlattenMenus(all, m.Id, level + 1));
+        }
+        return result;
+    }
+
+    private void OpenCreate()
+    {
+        _isEdit = false;
+        _editingId = null;
+        _modalTitle = "新建角色";
+        _model = new RoleModel { MenuIds = new List<Guid>() };
+        _visible = true;
+    }
+
+    private void OpenEdit(RoleRow row)
+    {
+        _isEdit = true;
+        _editingId = row.Id;
+        _modalTitle = "编辑角色";
+        _model = new RoleModel
+        {
+            Name = row.Name,
+            Description = row.Description,
+            MenuIds = new List<Guid>(row.MenuIds)
+        };
+        _visible = true;
+    }
+
+    private void CloseModal()
+    {
+        _visible = false;
+    }
+
+    private void ToggleMenu(Guid menuId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            if (!_model.MenuIds.Contains(menuId)) _model.MenuIds.Add(menuId);
+        }
+        else
+        {
+            _model.MenuIds.Remove(menuId);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_model.Name)) return;
+
+        _saving = true;
+        try
+        {
+            using var db = DbFactory.CreateDbContext();
+
+            if (_isEdit && _editingId.HasValue)
+            {
+                var role = await db.AppRoles
+                    .Include(r => r.RoleMenus)
+                    .FirstOrDefaultAsync(r => r.Id == _editingId.Value);
+                if (role == null) return;
+
+                role.Name = _model.Name;
+                role.Description = _model.Description;
+
+                db.RoleMenus.RemoveRange(role.RoleMenus);
+                foreach (var mid in _model.MenuIds)
+                    db.RoleMenus.Add(new RoleMenu { RoleId = role.Id, MenuId = mid });
+            }
+            else
+            {
+                var role = new AppRole
+                {
+                    Name = _model.Name,
+                    Description = _model.Description
+                };
+                db.AppRoles.Add(role);
+                await db.SaveChangesAsync();
+
+                foreach (var mid in _model.MenuIds)
+                    db.RoleMenus.Add(new RoleMenu { RoleId = role.Id, MenuId = mid });
+            }
+
+            await db.SaveChangesAsync();
+            _visible = false;
+            await LoadAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(RoleRow row)
+    {
+        using var db = DbFactory.CreateDbContext();
+        var role = await db.AppRoles.FirstOrDefaultAsync(r => r.Id == row.Id);
+        if (role != null)
+        {
+            db.AppRoles.Remove(role);
+            await db.SaveChangesAsync();
+        }
+        await LoadAsync();
+    }
+
+    public class RoleRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public string MenuNames { get; set; }
+        public List<Guid> MenuIds { get; set; }
+    }
+
+    public class RoleModel
+    {
+        public string Name { get; set; }
+        public string Description { get; set; }
+        public List<Guid> MenuIds { get; set; } = new List<Guid>();
+    }
+
+    public class FlatMenu
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; }
+        public int Level { get; set; }
+    }
+}

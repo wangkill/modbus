@@ -38,6 +38,7 @@ namespace ModbusPlatform.Web
 
             services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
             services.AddScoped<IAuthService, AuthService>();
+            services.AddScoped<IMenuService, MenuService>();
             services.AddHttpContextAccessor();
 
             services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -109,9 +110,9 @@ namespace ModbusPlatform.Web
                 var monitor = new AppMenu { Name = "实时监控", Icon = "monitor", Path = "/monitor", SortOrder = 3 };
                 var system = new AppMenu { Name = "系统管理", Icon = "setting", Path = "/system", SortOrder = 4 };
 
-                var users = new AppMenu { Name = "用户管理", Icon = "user", Path = "/system/users", Parent = system, SortOrder = 1 };
-                var roles = new AppMenu { Name = "角色管理", Icon = "team", Path = "/system/roles", Parent = system, SortOrder = 2 };
-                var menus = new AppMenu { Name = "菜单管理", Icon = "menu", Path = "/system/menus", Parent = system, SortOrder = 3 };
+                var users = new AppMenu { Name = "用户管理", Icon = "user", Path = "/sys/users", Parent = system, SortOrder = 1 };
+                var roles = new AppMenu { Name = "角色管理", Icon = "team", Path = "/sys/roles", Parent = system, SortOrder = 2 };
+                var menus = new AppMenu { Name = "菜单管理", Icon = "menu", Path = "/sys/menus", Parent = system, SortOrder = 3 };
 
                 db.AppMenus.AddRange(dashboard, servicesMenu, monitor, system, users, roles, menus);
                 db.SaveChanges();
@@ -254,3 +255,5 @@ namespace ModbusPlatform.Web
         }
     }
 }
+
+

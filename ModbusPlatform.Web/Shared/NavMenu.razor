@@ -1,37 +1,60 @@
-﻿<div class="top-row pl-4 navbar navbar-dark">
-    <a class="navbar-brand" href="">Modbus 平台</a>
-    <button class="navbar-toggler" @onclick="ToggleNavMenu">
-        <span class="navbar-toggler-icon"></span>
-    </button>
-</div>
+﻿@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@using ModbusPlatform.Application.Interfaces
+@using ModbusPlatform.Domain.Entities
+@inject IMenuService MenuService
 
-<div class="@NavMenuCssClass" @onclick="ToggleNavMenu">
-    <ul class="nav flex-column">
-        <li class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="oi oi-home" aria-hidden="true"></span> 首页
-            </NavLink>
-        </li>
-        <li class="nav-item px-3">
-            <NavLink class="nav-link" href="services" Match="NavLinkMatch.Prefix">
-                <span class="oi oi-list-rich" aria-hidden="true"></span> 服务管理
-            </NavLink>
-        </li>
-        <li class="nav-item px-3">
-            <NavLink class="nav-link" href="monitor" Match="NavLinkMatch.Prefix">
-                <span class="oi oi-monitor" aria-hidden="true"></span> 实时监控
-            </NavLink>
-        </li>
-    </ul>
+<div style="height: 100%; background: #001529; min-height: 100vh;">
+    <div style="padding: 20px 16px; color: #fff; font-size: 18px; font-weight: 600; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.1);">
+        Modbus 平台
+    </div>
+    <Menu Mode="MenuMode.Inline" Theme="MenuTheme.Dark">
+        @foreach (var menu in _menus)
+        {
+            if (menu.Children != null && menu.Children.Count > 0)
+            {
+                <SubMenu Title="@menu.Name">
+                    @foreach (var child in menu.Children)
+                    {
+                        <MenuItem>
+                            <a href="@child.Path" style="color: #fff; text-decoration: none; display: block; padding: 8px 16px;">
+                                @child.Name
+                            </a>
+                        </MenuItem>
+                    }
+                </SubMenu>
+            }
+            else
+            {
+                <MenuItem>
+                    <a href="@menu.Path" style="color: #fff; text-decoration: none; display: block; padding: 8px 16px;">
+                        @menu.Name
+                    </a>
+                </MenuItem>
+            }
+        }
+    </Menu>
 </div>
 
 @code {
-    private bool collapseNavMenu = true;
+    private List<AppMenu> _menus = new();
 
-    private string NavMenuCssClass => collapseNavMenu ? "collapse" : null;
+    [CascadingParameter] private Task<AuthenticationState> AuthenticationStateTask { get; set; }
 
-    private void ToggleNavMenu()
+    protected override async Task OnInitializedAsync()
     {
-        collapseNavMenu = !collapseNavMenu;
+        try
+        {
+            var authState = await AuthenticationStateTask;
+            var userIdStr = authState.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (Guid.TryParse(userIdStr, out var userId))
+            {
+                _menus = await MenuService.GetMenusForUserAsync(userId);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[NavMenu] load failed: {ex.Message}");
+        }
     }
 }

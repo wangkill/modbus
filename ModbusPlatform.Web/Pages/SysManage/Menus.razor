@@ -1,0 +1,228 @@
+﻿@page "/sys/menus"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Threading.Tasks
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+
+<PageTitle>菜单管理</PageTitle>
+
+<h2 style="margin-bottom: 16px;">菜单管理</h2>
+
+<div style="margin-bottom: 16px;">
+    <Button Type="@ButtonType.Primary" OnClick="OpenCreate">新建菜单</Button>
+</div>
+
+<Table TItem="MenuRow" DataSource="@_rows" Loading="@_loading" Size="TableSize.Middle">
+    <ChildContent Context="row">
+        <PropertyColumn Property="c => c.IndentName" Title="名称" />
+        <PropertyColumn Property="c => c.Path" Title="路径" />
+        <PropertyColumn Property="c => c.Icon" Title="图标" />
+        <PropertyColumn Property="c => c.SortOrder" Title="排序" />
+        <PropertyColumn Property="c => c.VisibleText" Title="可见" />
+        <ActionColumn Title="操作">
+            <Button Size="ButtonSize.Small" OnClick="@(() => OpenEdit(row))">编辑</Button>
+            <Button Size="ButtonSize.Small" Danger="true"
+                    style="margin-left: 6px;"
+                    OnClick="@(() => DeleteAsync(row))">删除</Button>
+        </ActionColumn>
+    </ChildContent>
+</Table>
+
+<Modal Title="@_modalTitle" Visible="@_visible" OnOk="SaveAsync" OnCancel="CloseModal"
+       ConfirmLoading="@_saving" DestroyOnClose>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">名称</label>
+        <Input TValue="string" @bind-Value="_model.Name" Placeholder="菜单名称" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">路径</label>
+        <Input TValue="string" @bind-Value="_model.Path" Placeholder="/services" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">图标</label>
+        <Input TValue="string" @bind-Value="_model.Icon" Placeholder="dashboard" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">父级菜单</label>
+        <select class="ant-input" style="width: 100%; padding: 6px;"
+                @onchange="e => _model.ParentId = string.IsNullOrEmpty(e.Value?.ToString()) ? (Guid?)null : Guid.Parse(e.Value.ToString())">
+            <option value="">-- 无（顶级菜单） --</option>
+            @foreach (var m in _parentOptions)
+            {
+                <option value="@m.Id" selected="@(_model.ParentId == m.Id)">
+                    @m.Name
+                </option>
+            }
+        </select>
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">排序</label>
+        <Input TValue="int" @bind-Value="_model.SortOrder" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">可见</label>
+        <Switch @bind-Checked="_model.Visible" />
+    </div>
+</Modal>
+
+@code {
+    private List<MenuRow> _rows = new();
+    private List<AppMenu> _parentOptions = new();
+    private bool _loading = true;
+    private bool _visible = false;
+    private bool _saving = false;
+    private bool _isEdit = false;
+    private string _modalTitle = "新建菜单";
+    private MenuModel _model = new MenuModel();
+    private Guid? _editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        using var db = DbFactory.CreateDbContext();
+        var all = await db.AppMenus.OrderBy(m => m.SortOrder).ToListAsync();
+        _rows = Flatten(all, null, 0, "");
+        _parentOptions = all.Where(m => m.ParentId == null).ToList();
+        _loading = false;
+    }
+
+    private List<MenuRow> Flatten(List<AppMenu> all, Guid? parentId, int level, string prefix)
+    {
+        var result = new List<MenuRow>();
+        foreach (var m in all.Where(x => x.ParentId == parentId).OrderBy(x => x.SortOrder))
+        {
+            result.Add(new MenuRow
+            {
+                Id = m.Id,
+                IndentName = prefix + (level > 0 ? "├─ " : "") + m.Name,
+                Name = m.Name,
+                Path = m.Path ?? "",
+                Icon = m.Icon ?? "",
+                SortOrder = m.SortOrder,
+                Visible = m.Visible,
+                VisibleText = m.Visible ? "是" : "否",
+                ParentId = m.ParentId
+            });
+            result.AddRange(Flatten(all, m.Id, level + 1, prefix + "  "));
+        }
+        return result;
+    }
+
+    private void OpenCreate()
+    {
+        _isEdit = false;
+        _editingId = null;
+        _modalTitle = "新建菜单";
+        _model = new MenuModel { SortOrder = 0, Visible = true };
+        _visible = true;
+    }
+
+    private void OpenEdit(MenuRow row)
+    {
+        _isEdit = true;
+        _editingId = row.Id;
+        _modalTitle = "编辑菜单";
+        _model = new MenuModel
+        {
+            Name = row.Name,
+            Path = row.Path,
+            Icon = row.Icon,
+            SortOrder = row.SortOrder,
+            Visible = row.Visible,
+            ParentId = row.ParentId
+        };
+        _visible = true;
+    }
+
+    private void CloseModal()
+    {
+        _visible = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_model.Name)) return;
+
+        _saving = true;
+        try
+        {
+            using var db = DbFactory.CreateDbContext();
+            if (_isEdit && _editingId.HasValue)
+            {
+                var menu = await db.AppMenus.FirstOrDefaultAsync(m => m.Id == _editingId.Value);
+                if (menu == null) return;
+
+                menu.Name = _model.Name;
+                menu.Path = _model.Path;
+                menu.Icon = _model.Icon;
+                menu.SortOrder = _model.SortOrder;
+                menu.Visible = _model.Visible;
+                menu.ParentId = _model.ParentId;
+            }
+            else
+            {
+                db.AppMenus.Add(new AppMenu
+                {
+                    Name = _model.Name,
+                    Path = _model.Path,
+                    Icon = _model.Icon,
+                    SortOrder = _model.SortOrder,
+                    Visible = _model.Visible,
+                    ParentId = _model.ParentId
+                });
+            }
+            await db.SaveChangesAsync();
+            _visible = false;
+            await LoadAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(MenuRow row)
+    {
+        using var db = DbFactory.CreateDbContext();
+        var menu = await db.AppMenus.FirstOrDefaultAsync(m => m.Id == row.Id);
+        if (menu != null)
+        {
+            db.AppMenus.Remove(menu);
+            await db.SaveChangesAsync();
+        }
+        await LoadAsync();
+    }
+
+    public class MenuRow
+    {
+        public Guid Id { get; set; }
+        public string IndentName { get; set; }
+        public string Name { get; set; }
+        public string Path { get; set; }
+        public string Icon { get; set; }
+        public int SortOrder { get; set; }
+        public bool Visible { get; set; }
+        public string VisibleText { get; set; }
+        public Guid? ParentId { get; set; }
+    }
+
+    public class MenuModel
+    {
+        public string Name { get; set; }
+        public string Path { get; set; }
+        public string Icon { get; set; }
+        public Guid? ParentId { get; set; }
+        public int SortOrder { get; set; }
+        public bool Visible { get; set; } = true;
+    }
+}

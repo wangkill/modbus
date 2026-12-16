@@ -1,0 +1,238 @@
+﻿@page "/sys/users"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IPasswordHasher<AppUser> PasswordHasher
+
+<PageTitle>用户管理</PageTitle>
+
+<h2 style="margin-bottom: 16px;">用户管理</h2>
+
+<div style="margin-bottom: 16px;">
+    <Button Type="@ButtonType.Primary" OnClick="OpenCreate">新建用户</Button>
+</div>
+
+<Table TItem="UserRow" DataSource="@_rows" Loading="@_loading" Size="TableSize.Middle">
+    <ChildContent Context="row">
+        <PropertyColumn Property="c => c.UserName" Title="用户名" />
+        <PropertyColumn Property="c => c.DisplayName" Title="显示名" />
+        <PropertyColumn Property="c => c.RoleNames" Title="角色" />
+        <PropertyColumn Property="c => c.EnabledText" Title="状态" />
+        <ActionColumn Title="操作">
+            <Button Size="ButtonSize.Small" OnClick="@(() => OpenEdit(row))">编辑</Button>
+            <Button Size="ButtonSize.Small" Danger="true"
+                    style="margin-left: 6px;"
+                    OnClick="@(() => DeleteAsync(row))">删除</Button>
+        </ActionColumn>
+    </ChildContent>
+</Table>
+
+<Modal Title="@_modalTitle" Visible="@_visible" OnOk="SaveAsync" OnCancel="CloseModal"
+       ConfirmLoading="@_saving" DestroyOnClose>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">用户名</label>
+        <Input TValue="string" @bind-Value="_model.UserName" Disabled="@_isEdit" Placeholder="用户名" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">显示名</label>
+        <Input TValue="string" @bind-Value="_model.DisplayName" Placeholder="显示名" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">
+            密码 @(_isEdit ? "(留空则不修改)" : "")
+        </label>
+        <Input TValue="string" @bind-Value="_model.Password" Type="password" Placeholder="密码" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">启用</label>
+        <Switch @bind-Checked="_model.Enabled" />
+    </div>
+    <div style="margin-bottom: 12px;">
+        <label style="display: block; margin-bottom: 4px; font-weight: 500;">角色</label>
+        @foreach (var r in _allRoles)
+        {
+            <label style="display: block; margin-bottom: 4px; cursor: pointer;">
+                <input type="checkbox"
+                       checked="@_model.RoleIds.Contains(r.Id)"
+                       @onchange="e => ToggleRole(r.Id, (bool)e.Value)"
+                       style="margin-right: 6px;" />
+                @r.Name
+                <span style="color: #999; margin-left: 6px;">@r.Description</span>
+            </label>
+        }
+    </div>
+</Modal>
+
+@code {
+    private List<UserRow> _rows = new();
+    private List<AppRole> _allRoles = new();
+    private bool _loading = true;
+    private bool _visible = false;
+    private bool _saving = false;
+    private bool _isEdit = false;
+    private string _modalTitle = "新建用户";
+    private UserModel _model = new UserModel();
+    private Guid? _editingId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        using var db = DbFactory.CreateDbContext();
+
+        _allRoles = await db.AppRoles.OrderBy(r => r.Name).ToListAsync();
+
+        var users = await db.AppUsers
+            .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
+            .OrderBy(u => u.UserName)
+            .ToListAsync();
+
+        _rows = users.Select(u => new UserRow
+        {
+            Id = u.Id,
+            UserName = u.UserName,
+            DisplayName = u.DisplayName ?? "",
+            Enabled = u.Enabled,
+            EnabledText = u.Enabled ? "启用" : "禁用",
+            RoleNames = string.Join(", ", u.UserRoles.Select(ur => ur.Role.Name)),
+            RoleIds = u.UserRoles.Select(ur => ur.RoleId).ToList()
+        }).ToList();
+
+        _loading = false;
+    }
+
+    private void OpenCreate()
+    {
+        _isEdit = false;
+        _editingId = null;
+        _modalTitle = "新建用户";
+        _model = new UserModel { Enabled = true, RoleIds = new List<Guid>() };
+        _visible = true;
+    }
+
+    private void OpenEdit(UserRow row)
+    {
+        _isEdit = true;
+        _editingId = row.Id;
+        _modalTitle = "编辑用户";
+        _model = new UserModel
+        {
+            UserName = row.UserName,
+            DisplayName = row.DisplayName,
+            Enabled = row.Enabled,
+            Password = "",
+            RoleIds = new List<Guid>(row.RoleIds)
+        };
+        _visible = true;
+    }
+
+    private void CloseModal()
+    {
+        _visible = false;
+    }
+
+    private void ToggleRole(Guid roleId, bool isChecked)
+    {
+        if (isChecked)
+        {
+            if (!_model.RoleIds.Contains(roleId)) _model.RoleIds.Add(roleId);
+        }
+        else
+        {
+            _model.RoleIds.Remove(roleId);
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_model.UserName)) return;
+
+        _saving = true;
+        try
+        {
+            using var db = DbFactory.CreateDbContext();
+
+            if (_isEdit && _editingId.HasValue)
+            {
+                var user = await db.AppUsers
+                    .Include(u => u.UserRoles)
+                    .FirstOrDefaultAsync(u => u.Id == _editingId.Value);
+                if (user == null) return;
+
+                user.DisplayName = _model.DisplayName;
+                user.Enabled = _model.Enabled;
+
+                if (!string.IsNullOrEmpty(_model.Password))
+                    user.PasswordHash = PasswordHasher.HashPassword(user, _model.Password);
+
+                db.UserRoles.RemoveRange(user.UserRoles);
+                foreach (var rid in _model.RoleIds)
+                    db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = rid });
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(_model.Password)) return;
+
+                var user = new AppUser
+                {
+                    UserName = _model.UserName,
+                    DisplayName = _model.DisplayName,
+                    Enabled = _model.Enabled
+                };
+                user.PasswordHash = PasswordHasher.HashPassword(user, _model.Password);
+                db.AppUsers.Add(user);
+                await db.SaveChangesAsync();
+
+                foreach (var rid in _model.RoleIds)
+                    db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = rid });
+            }
+
+            await db.SaveChangesAsync();
+            _visible = false;
+            await LoadAsync();
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync(UserRow row)
+    {
+        using var db = DbFactory.CreateDbContext();
+        var user = await db.AppUsers.FirstOrDefaultAsync(u => u.Id == row.Id);
+        if (user != null)
+        {
+            db.AppUsers.Remove(user);
+            await db.SaveChangesAsync();
+        }
+        await LoadAsync();
+    }
+
+    public class UserRow
+    {
+        public Guid Id { get; set; }
+        public string UserName { get; set; }
+        public string DisplayName { get; set; }
+        public string RoleNames { get; set; }
+        public string EnabledText { get; set; }
+        public bool Enabled { get; set; }
+        public List<Guid> RoleIds { get; set; }
+    }
+
+    public class UserModel
+    {
+        public string UserName { get; set; }
+        public string DisplayName { get; set; }
+        public string Password { get; set; }
+        public bool Enabled { get; set; } = true;
+        public List<Guid> RoleIds { get; set; } = new List<Guid>();
+    }
+}
