@@ -1,7 +1,25 @@
-﻿@inject NavigationManager Nav
+﻿@inject NavigationManager NavigationManager
+@inject AuthenticationStateProvider AuthStateProvider
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+
 @code {
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        Nav.NavigateTo("/Account/Login", forceLoad: true);
+        // 等待认证状态初始化完成，避免 Blazor Server 启动阶段的空窗期误判
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        var isAuthenticated = authState.User.Identity?.IsAuthenticated ?? false;
+
+        if (!isAuthenticated)
+        {
+            // 获取当前相对路径作为 returnUrl，登录后可以回到原页面
+            var currentRelativePath = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            var loginUrl = $"/Account/Login?returnUrl={Uri.EscapeDataString("/" + currentRelativePath)}";
+
+            // 关键：forceLoad: true 强制浏览器发起完整 HTTP 请求，
+            // 因为 /Account/Login 是 Razor Page，不属于 Blazor 的客户端路由体系。
+            // NavigationException 是 Blazor 的正常控制流异常，框架会捕获并完成跳转，
+            // 不需要 try-catch 捕获，也不应该被当作错误处理。
+            NavigationManager.NavigateTo(loginUrl, forceLoad: true);
+        }
     }
 }
