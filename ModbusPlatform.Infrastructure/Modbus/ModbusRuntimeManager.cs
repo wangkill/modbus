@@ -60,7 +60,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                         });
                     }
 
-                    var endpoint = new ModbusServerEndpoint(service, units);
+                    var endpoint = new ModbusServerEndpoint(service, units, _tagValueStore);
                     endpoint.Start(ct);
                     _running[serviceId] = endpoint;
                 }
@@ -112,5 +112,16 @@ namespace ModbusPlatform.Infrastructure.Modbus
         public bool IsRunning(Guid serviceId) => _running.ContainsKey(serviceId);
 
         public IReadOnlyCollection<Guid> RunningServices => _running.Keys.ToList();
+
+        public bool TryWriteServerHoldingRegister(Guid serviceId, byte unitId, ushort address, ushort value)
+        {
+            if (!_running.TryGetValue(serviceId, out var endpoint))
+                return false;
+
+            if (!(endpoint is ModbusServerEndpoint server))
+                return false;
+
+            return server.TryWriteHoldingRegister(unitId, address, value);
+        }
     }
 }

@@ -1,5 +1,6 @@
 ﻿@page "/services/detail/{Id:guid}"
 @using System
+@using System.Collections.Generic
 @using System.Linq
 @using System.Threading.Tasks
 @using Microsoft.EntityFrameworkCore
@@ -9,6 +10,7 @@
 @using ModbusPlatform.Infrastructure.Persistence
 @inject IDbContextFactory<AppDbContext> DbFactory
 @inject IModbusRuntimeManager RuntimeManager
+@inject ITagValueStore TagStore
 @inject NavigationManager Nav
 
 <PageTitle>@(_service?.Name ?? "服务详情")</PageTitle>
@@ -99,6 +101,7 @@ else
                         <th>寄存器类型</th>
                         <th>地址</th>
                         <th>数据类型</th>
+                        <th>当前值</th>
                         <th>操作</th>
                     </tr>
                 </thead>
@@ -110,7 +113,20 @@ else
                             <td>@dp.RegisterType</td>
                             <td>@dp.Address</td>
                             <td>@dp.DataType</td>
+                            <td>@GetCurrentValue(dp)</td>
                             <td>
+                                @if (dp.RegisterType == ModbusRegisterType.HoldingRegister
+                                     && (dp.DataType == ModbusDataType.UInt16 || dp.DataType == ModbusDataType.Int16))
+                                {
+                                    <div class="d-flex gap-1">
+                                        <input type="number" class="form-control form-control-sm"
+                                               style="width: 90px"
+                                               value="@GetWriteInput(dp.Id)"
+                                               @onchange="e => SetWriteInput(dp.Id, e.Value?.ToString())" />
+                                        <button class="btn btn-sm btn-outline-primary"
+                                                @onclick="() => WriteAsync(dp, unit.UnitId)">写入</button>
+                                    </div>
+                                }
                                 <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDataPointAsync(dp)">删除</button>
                             </td>
                         </tr>
@@ -129,6 +145,7 @@ else
                     <th>寄存器类型</th>
                     <th>地址</th>
                     <th>数据类型</th>
+                    <th>当前值</th>
                     <th>操作</th>
                 </tr>
             </thead>
@@ -140,6 +157,7 @@ else
                         <td>@dp.RegisterType</td>
                         <td>@dp.Address</td>
                         <td>@dp.DataType</td>
+                        <td>@GetCurrentValue(dp)</td>
                         <td>
                             <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDataPointAsync(dp)">删除</button>
                         </td>
@@ -207,6 +225,8 @@ else
     private ModbusDataType _newDpDataType = ModbusDataType.UInt16;
     private string _selectedUnitId;
 
+    private readonly Dictionary<Guid, string> _writeInputs = new Dictionary<Guid, string>();
+
     protected override async Task OnInitializedAsync()
     {
         await ReloadAsync();
@@ -222,6 +242,53 @@ else
             .FirstOrDefaultAsync(s => s.Id == Id);
 
         _running = RuntimeManager.IsRunning(Id);
+    }
+
+    private string GetCurrentValue(ModbusDataPoint dp)
+    {
+        if (TagStore.TryGet(dp.Id, out var v) && v != null)
+            return v.ToString();
+        return "(未采集)";
+    }
+
+    private string GetWriteInput(Guid dpId)
+    {
+        if (!_writeInputs.TryGetValue(dpId, out var v))
+        {
+            v = "0";
+            _writeInputs[dpId] = v;
+        }
+        return v;
+    }
+
+    private void SetWriteInput(Guid dpId, string v)
+    {
+        _writeInputs[dpId] = v ?? "";
+    }
+
+    private async Task WriteAsync(ModbusDataPoint dp, byte unitId)
+    {
+        if (!ushort.TryParse(GetWriteInput(dp.Id), out var value))
+            return;
+
+        var ok = RuntimeManager.TryWriteServerHoldingRegister(Id, unitId, dp.Address, value);
+        if (ok)
+        {
+            if (dp.DataType == ModbusDataType.UInt16)
+            {
+                TagStore.Set(dp.Id, (double)value * dp.Scale + dp.Offset);
+            }
+            else if (dp.DataType == ModbusDataType.Int16)
+            {
+                TagStore.Set(dp.Id, (double)unchecked((short)value) * dp.Scale + dp.Offset);
+            }
+        }
+        else
+        {
+            Console.WriteLine("[ServiceDetail] 写入失败（服务未运行或 UnitId 不匹配）");
+        }
+
+        StateHasChanged();
     }
 
     private async Task StartAsync()

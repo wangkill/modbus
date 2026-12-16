@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
+using ModbusPlatform.Application.Interfaces;
 using ModbusPlatform.Domain.Entities;
 using ModbusPlatform.Domain.Enums;
 using NModbus;
@@ -16,15 +17,20 @@ namespace ModbusPlatform.Infrastructure.Modbus
     {
         private readonly ModbusService _service;
         private readonly IReadOnlyList<ModbusUnit> _units;
+        private readonly ITagValueStore _tagStore;
+        private readonly Dictionary<byte, DefaultSlaveDataStore> _stores = new Dictionary<byte, DefaultSlaveDataStore>();
+
         private TcpListener _listener;
         private IModbusSlaveNetwork _network;
         private CancellationTokenSource _cts;
         private Task _listenTask;
+        private Task _syncTask;
 
-        public ModbusServerEndpoint(ModbusService service, IReadOnlyList<ModbusUnit> units)
+        public ModbusServerEndpoint(ModbusService service, IReadOnlyList<ModbusUnit> units, ITagValueStore tagStore)
         {
             _service = service;
             _units = units;
+            _tagStore = tagStore;
         }
 
         public Guid ServiceId => _service.Id;
@@ -46,16 +52,20 @@ namespace ModbusPlatform.Infrastructure.Modbus
             var factory = new ModbusFactory();
             _network = factory.CreateSlaveNetwork(_listener);
 
+            _stores.Clear();
             foreach (var unit in _units)
             {
                 var store = new DefaultSlaveDataStore();
                 InitializeDataStore(store, unit.DataPoints);
+                _stores[unit.UnitId] = store;
+
                 var slave = factory.CreateSlave(unit.UnitId, store);
                 _network.AddSlave(slave);
             }
 
             _cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             _listenTask = _network.ListenAsync(_cts.Token);
+            _syncTask = Task.Run(() => SyncLoopAsync(_cts.Token));
 
             Console.WriteLine($"[ModbusServer] Started '{_service.Name}' on {ip}:{port}, unitIds=[{string.Join(",", _units.Select(u => u.UnitId))}]");
         }
@@ -90,16 +100,103 @@ namespace ModbusPlatform.Infrastructure.Modbus
             }
         }
 
+        private async Task SyncLoopAsync(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    foreach (var unit in _units)
+                    {
+                        if (!_stores.TryGetValue(unit.UnitId, out var store)) continue;
+
+                        foreach (var dp in unit.DataPoints)
+                        {
+                            var value = ReadCurrentValue(store, dp);
+                            if (value != null)
+                                _tagStore.Set(dp.Id, value);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[ModbusServer] sync loop error: {ex.Message}");
+                }
+
+                try
+                {
+                    await Task.Delay(1000, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+        }
+
+        private object ReadCurrentValue(DefaultSlaveDataStore store, ModbusDataPoint dp)
+        {
+            try
+            {
+                var len = dp.Length == 0 ? (ushort)1 : dp.Length;
+
+                switch (dp.RegisterType)
+                {
+                    case ModbusRegisterType.HoldingRegister:
+                    {
+                        var regs = store.HoldingRegisters.ReadPoints(dp.Address, len);
+                        return ModbusValueConverter.Convert(regs, dp);
+                    }
+                    case ModbusRegisterType.InputRegister:
+                    {
+                        var regs = store.InputRegisters.ReadPoints(dp.Address, len);
+                        return ModbusValueConverter.Convert(regs, dp);
+                    }
+                    case ModbusRegisterType.Coil:
+                    {
+                        var coils = store.CoilDiscretes.ReadPoints(dp.Address, len);
+                        return coils != null && coils.Length > 0 ? coils[0] : (object)null;
+                    }
+                    case ModbusRegisterType.DiscreteInput:
+                    {
+                        var inputs = store.CoilInputs.ReadPoints(dp.Address, len);
+                        return inputs != null && inputs.Length > 0 ? inputs[0] : (object)null;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ModbusServer] read point '{dp.Name}' failed: {ex.Message}");
+            }
+            return null;
+        }
+
+        public bool TryWriteHoldingRegister(byte unitId, ushort address, ushort value)
+        {
+            if (!_stores.TryGetValue(unitId, out var store))
+                return false;
+
+            try
+            {
+                store.HoldingRegisters.WritePoints(address, new[] { value });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ModbusServer] write failed: {ex.Message}");
+                return false;
+            }
+        }
+
         public async Task StopAsync()
         {
             try { _cts?.Cancel(); } catch { }
 
-            try
-            {
-                if (_listenTask != null)
-                    await Task.WhenAny(_listenTask, Task.Delay(2000));
-            }
-            catch { }
+            if (_listenTask != null)
+                await Task.WhenAny(_listenTask, Task.Delay(2000));
+
+            if (_syncTask != null)
+                await Task.WhenAny(_syncTask, Task.Delay(1000));
 
             try { _listener?.Stop(); } catch { }
             try { _cts?.Dispose(); } catch { }

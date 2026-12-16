@@ -11,5 +11,7 @@ namespace ModbusPlatform.Application.Interfaces
         Task StopAsync(Guid serviceId, CancellationToken ct = default);
         bool IsRunning(Guid serviceId);
         IReadOnlyCollection<Guid> RunningServices { get; }
+
+        bool TryWriteServerHoldingRegister(Guid serviceId, byte unitId, ushort address, ushort value);
     }
 }
