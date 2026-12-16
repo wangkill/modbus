@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Microsoft.AspNetCore.Http;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -55,6 +56,13 @@ namespace ModbusPlatform.Web
             services.AddAuthorization();
 
             services.AddAntDesign();
+
+            services.AddAntiforgery(options =>
+            {
+                options.Cookie.Path = "/";
+                options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+                options.Cookie.SameSite = SameSiteMode.Lax;
+            });
 
             services.AddRazorPages();
             services.AddServerSideBlazor();
@@ -257,6 +265,9 @@ namespace ModbusPlatform.Web
         }
     }
 }
+
+
+
 
 
 
