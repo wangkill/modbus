@@ -13,7 +13,10 @@
     <title>ModbusPlatform</title>
     <base href="~/" />
     <link rel="stylesheet" href="_content/BootstrapBlazor/css/bootstrap.blazor.bundle.min.css" />
-    <link rel="stylesheet" href="css/site.css" />
+    <link rel="stylesheet" href="css/site.css" asp-append-version="true" />
+    <style>
+        svg { max-width: 24px; max-height: 24px; }
+    </style>
 </head>
 <body>
     <component type="typeof(App)" render-mode="ServerPrerendered" />
@@ -28,4 +31,3 @@
     <script src="_content/BootstrapBlazor/js/bootstrap.blazor.bundle.min.js"></script>
 </body>
 </html>
-
