@@ -1,6 +1,5 @@
 ﻿@page "/services"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
-@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.Linq
 @using Microsoft.EntityFrameworkCore
 @using ModbusPlatform.Domain.Entities
@@ -13,70 +12,81 @@
 
 <PageTitle>Modbus 服务列表</PageTitle>
 
-<h1>Modbus 服务列表</h1>
+<h3 class="mb-3">Modbus 服务管理</h3>
 
-<p>
-    <a class="btn btn-primary" href="/services/edit">+ 新建服务</a>
-</p>
+<div class="modbus-card">
+    <div class="modbus-card-header">
+        <h5 class="modbus-card-title">服务列表</h5>
+        <a class="btn btn-primary btn-sm" href="/services/edit">+ 新建服务</a>
+    </div>
 
-@if (_services == null)
-{
-    <p><em>加载中...</em></p>
-}
-else if (!_services.Any())
-{
-    <p>暂无服务。</p>
-}
-else
-{
-    <table class="table">
-        <thead>
-            <tr>
-                <th>名称</th>
-                <th>角色</th>
-                <th>传输</th>
-                <th>端点</th>
-                <th>状态</th>
-                <th>操作</th>
-            </tr>
-        </thead>
-        <tbody>
-            @foreach (var s in _services)
-            {
-                var running = RuntimeManager.IsRunning(s.Id);
+    <div class="table-responsive">
+        <table class="table table-bordered table-hover align-middle mb-0 modbus-table">
+            <thead>
                 <tr>
-                    <td>@s.Name</td>
-                    <td>@s.Role</td>
-                    <td>@s.TransportType</td>
-                    <td>@FormatEndpoint(s)</td>
-                    <td>
-                        @if (running)
-                        {
-                            <span class="badge bg-success">运行中</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-secondary">已停止</span>
-                        }
-                    </td>
-                    <td>
-                        <a class="btn btn-sm btn-outline-primary" href="@($"/services/detail/{s.Id}")">详情</a>
-                        <a class="btn btn-sm btn-outline-secondary" href="@($"/services/edit/{s.Id}")">编辑</a>
-                        @if (running)
-                        {
-                            <button class="btn btn-sm btn-outline-danger" @onclick="() => StopAsync(s.Id)">停止</button>
-                        }
-                        else
-                        {
-                            <button class="btn btn-sm btn-outline-success" @onclick="() => StartAsync(s.Id)">启动</button>
-                        }
-                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(s.Id)">删除</button>
-                    </td>
+                    <th>名称</th>
+                    <th style="width: 100px;">角色</th>
+                    <th style="width: 100px;">传输</th>
+                    <th>端点</th>
+                    <th style="width: 110px;">状态</th>
+                    <th style="width: 260px;">操作</th>
                 </tr>
-            }
-        </tbody>
-    </table>
-}
+            </thead>
+            <tbody>
+                @if (_services == null)
+                {
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">加载中...</td>
+                    </tr>
+                }
+                else if (!_services.Any())
+                {
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">暂无服务，请点击右上角新建。</td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var s in _services)
+                    {
+                        var running = RuntimeManager.IsRunning(s.Id);
+                        <tr>
+                            <td class="fw-semibold">@s.Name</td>
+                            <td>@s.Role</td>
+                            <td>@s.TransportType</td>
+                            <td>@FormatEndpoint(s)</td>
+                            <td>
+                                @if (running)
+                                {
+                                    <span class="badge bg-success">运行中</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">已停止</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="action-buttons">
+                                    <a class="btn btn-sm btn-outline-primary" href="@($"/services/detail/{s.Id}")">详情</a>
+                                    <a class="btn btn-sm btn-outline-secondary" href="@($"/services/edit/{s.Id}")">编辑</a>
+                                    @if (running)
+                                    {
+                                        <button class="btn btn-sm btn-outline-warning" @onclick="() => StopAsync(s.Id)">停止</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-outline-success" @onclick="() => StartAsync(s.Id)">启动</button>
+                                    }
+                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(s.Id)">删除</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
 
 @code {
     private List<ModbusService> _services;
@@ -144,6 +154,3 @@ else
         await ReloadAsync();
     }
 }
-
-
-
