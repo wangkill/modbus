@@ -1,7 +1,86 @@
-@page "/"
+﻿@page "/"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Enums
+@using ModbusPlatform.Application.Interfaces
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IModbusRuntimeManager RuntimeManager
 
-<h1>Hello, world!</h1>
+<PageTitle>首页</PageTitle>
 
-Welcome to your new app.
+<h2 style="margin-bottom: 24px; color: #001529;">欢迎使用 Modbus 管理平台</h2>
 
-<SurveyPrompt Title="How is Blazor working for you?" />
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px;">
+    <Card>
+        <div style="text-align: center;">
+            <div style="font-size: 14px; color: #666;">服务总数</div>
+            <div style="font-size: 32px; font-weight: 600; margin-top: 8px; color: #1890ff;">@_totalServices</div>
+        </div>
+    </Card>
+    <Card>
+        <div style="text-align: center;">
+            <div style="font-size: 14px; color: #666;">运行中</div>
+            <div style="font-size: 32px; font-weight: 600; margin-top: 8px; color: #52c41a;">@_runningCount</div>
+        </div>
+    </Card>
+    <Card>
+        <div style="text-align: center;">
+            <div style="font-size: 14px; color: #666;">Server 数量</div>
+            <div style="font-size: 32px; font-weight: 600; margin-top: 8px;">@_serverCount</div>
+        </div>
+    </Card>
+    <Card>
+        <div style="text-align: center;">
+            <div style="font-size: 14px; color: #666;">Master 数量</div>
+            <div style="font-size: 32px; font-weight: 600; margin-top: 8px;">@_masterCount</div>
+        </div>
+    </Card>
+</div>
+
+<Card Title="快速入口">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+        <a href="/services" style="display: block; padding: 24px; background: #f0f5ff; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
+            <div style="font-size: 28px; margin-bottom: 8px;">🔌</div>
+            <div style="font-weight: 500; color: #001529;">服务管理</div>
+            <div style="color: #999; font-size: 12px; margin-top: 4px;">配置 Server 和 Master</div>
+        </a>
+        <a href="/monitor" style="display: block; padding: 24px; background: #f6ffed; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
+            <div style="font-size: 28px; margin-bottom: 8px;">📊</div>
+            <div style="font-weight: 500; color: #001529;">实时监控</div>
+            <div style="color: #999; font-size: 12px; margin-top: 4px;">查看数据点当前值</div>
+        </a>
+        <a href="/sys/users" style="display: block; padding: 24px; background: #fff7e6; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
+            <div style="font-size: 28px; margin-bottom: 8px;">👥</div>
+            <div style="font-weight: 500; color: #001529;">用户管理</div>
+            <div style="color: #999; font-size: 12px; margin-top: 4px;">管理系统用户</div>
+        </a>
+        <a href="/sys/roles" style="display: block; padding: 24px; background: #fff1f0; border-radius: 8px; text-align: center; text-decoration: none; color: inherit;">
+            <div style="font-size: 28px; margin-bottom: 8px;">🔐</div>
+            <div style="font-weight: 500; color: #001529;">角色管理</div>
+            <div style="color: #999; font-size: 12px; margin-top: 4px;">配置角色与权限</div>
+        </a>
+    </div>
+</Card>
+
+@code {
+    private int _totalServices;
+    private int _runningCount;
+    private int _serverCount;
+    private int _masterCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStatsAsync();
+    }
+
+    private async Task LoadStatsAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        var services = await db.ModbusServices.ToListAsync();
+        _totalServices = services.Count;
+        _serverCount = services.Count(s => s.Role == ModbusRole.Server);
+        _masterCount = services.Count(s => s.Role == ModbusRole.Master);
+        _runningCount = services.Count(s => RuntimeManager.IsRunning(s.Id));
+    }
+}

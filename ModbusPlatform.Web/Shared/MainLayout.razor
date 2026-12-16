@@ -1,17 +1,44 @@
-@inherits LayoutComponentBase
+﻿@inherits LayoutComponentBase
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
 
-<div class="page">
-    <div class="sidebar">
+<Layout Style="min-height: 100vh;">
+    <Sider Width="220" Style="overflow: auto; height: 100vh; position: sticky; top: 0; left: 0;">
         <NavMenu />
-    </div>
-
-    <div class="main">
-        <div class="top-row px-4">
-            <a href="https://docs.microsoft.com/aspnet/" target="_blank">About</a>
-        </div>
-
-        <div class="content px-4">
+    </Sider>
+    <Layout>
+        <Header Style="background: #fff; padding: 0 24px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 4px rgba(0,21,41,.08); height: 56px; line-height: 56px;">
+            <div style="font-size: 16px; font-weight: 500; color: #001529;">Modbus 管理平台</div>
+            <div style="display: flex; align-items: center; gap: 16px;">
+                <span style="color: #666;">@_displayName</span>
+                <a href="/Account/Logout" style="color: #ff4d4f; text-decoration: none;">退出登录</a>
+            </div>
+        </Header>
+        <Content Style="margin: 16px; padding: 24px; background: #fff; border-radius: 8px; min-height: calc(100vh - 88px);">
             @Body
-        </div>
-    </div>
-</div>
+        </Content>
+    </Layout>
+</Layout>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState> AuthenticationStateTask { get; set; }
+    private string _displayName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (AuthenticationStateTask != null)
+            {
+                var state = await AuthenticationStateTask;
+                _displayName = state.User.FindFirst("DisplayName")?.Value
+                    ?? state.User.Identity?.Name
+                    ?? "用户";
+            }
+        }
+        catch
+        {
+            _displayName = "用户";
+        }
+    }
+}
