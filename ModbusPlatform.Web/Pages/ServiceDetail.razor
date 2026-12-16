@@ -1,4 +1,6 @@
 ﻿@page "/services/detail/{Id:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System
 @using System.Collections.Generic
 @using System.Linq
@@ -377,3 +379,5 @@ else
         await ReloadAsync();
     }
 }
+
+

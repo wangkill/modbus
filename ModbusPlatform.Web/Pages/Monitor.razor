@@ -1,4 +1,6 @@
 ﻿@page "/monitor"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System
 @using System.Collections.Generic
 @using System.Linq
@@ -132,3 +134,5 @@
         public bool IsRunning { get; set; }
     }
 }
+
+

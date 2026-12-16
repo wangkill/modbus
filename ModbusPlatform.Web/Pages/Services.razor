@@ -1,4 +1,6 @@
 ﻿@page "/services"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System.Linq
 @using Microsoft.EntityFrameworkCore
 @using ModbusPlatform.Domain.Entities
@@ -142,3 +144,5 @@ else
         await ReloadAsync();
     }
 }
+
+

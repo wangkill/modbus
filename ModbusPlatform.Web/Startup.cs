@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +14,7 @@ using ModbusPlatform.Domain.Entities;
 using ModbusPlatform.Domain.Enums;
 using ModbusPlatform.Infrastructure.Modbus;
 using ModbusPlatform.Infrastructure.Persistence;
+using ModbusPlatform.Infrastructure.Security;
 using ModbusPlatform.Web.Data;
 
 namespace ModbusPlatform.Web
@@ -33,6 +36,23 @@ namespace ModbusPlatform.Web
             services.AddSingleton<ITagValueStore, InMemoryTagValueStore>();
             services.AddSingleton<IModbusRuntimeManager, ModbusRuntimeManager>();
 
+            services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+            services.AddScoped<IAuthService, AuthService>();
+            services.AddHttpContextAccessor();
+
+            services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+                .AddCookie(options =>
+                {
+                    options.LoginPath = "/Account/Login";
+                    options.LogoutPath = "/Account/Logout";
+                    options.AccessDeniedPath = "/Account/Login";
+                    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+                    options.SlidingExpiration = true;
+                    options.Cookie.HttpOnly = true;
+                });
+
+            services.AddAuthorization();
+
             services.AddRazorPages();
             services.AddServerSideBlazor();
             services.AddSingleton<WeatherForecastService>();
@@ -52,11 +72,14 @@ namespace ModbusPlatform.Web
 
             app.UseHttpsRedirection();
             app.UseStaticFiles();
-
             app.UseRouting();
+
+            app.UseAuthentication();
+            app.UseAuthorization();
 
             app.UseEndpoints(endpoints =>
             {
+                endpoints.MapRazorPages();
                 endpoints.MapBlazorHub();
                 endpoints.MapFallbackToPage("/_Host");
             });
@@ -64,6 +87,7 @@ namespace ModbusPlatform.Web
             var dbFactory = app.ApplicationServices.GetRequiredService<IDbContextFactory<AppDbContext>>();
             using (var db = dbFactory.CreateDbContext())
             {
+                db.Database.Migrate();
                 SeedData(db);
             }
 
@@ -71,6 +95,61 @@ namespace ModbusPlatform.Web
         }
 
         private static void SeedData(AppDbContext db)
+        {
+            SeedRbac(db);
+            SeedModbusDemo(db);
+        }
+
+        private static void SeedRbac(AppDbContext db)
+        {
+            if (!db.AppMenus.Any())
+            {
+                var dashboard = new AppMenu { Name = "首页", Icon = "dashboard", Path = "/", SortOrder = 1 };
+                var servicesMenu = new AppMenu { Name = "服务管理", Icon = "api", Path = "/services", SortOrder = 2 };
+                var monitor = new AppMenu { Name = "实时监控", Icon = "monitor", Path = "/monitor", SortOrder = 3 };
+                var system = new AppMenu { Name = "系统管理", Icon = "setting", Path = "/system", SortOrder = 4 };
+
+                var users = new AppMenu { Name = "用户管理", Icon = "user", Path = "/system/users", Parent = system, SortOrder = 1 };
+                var roles = new AppMenu { Name = "角色管理", Icon = "team", Path = "/system/roles", Parent = system, SortOrder = 2 };
+                var menus = new AppMenu { Name = "菜单管理", Icon = "menu", Path = "/system/menus", Parent = system, SortOrder = 3 };
+
+                db.AppMenus.AddRange(dashboard, servicesMenu, monitor, system, users, roles, menus);
+                db.SaveChanges();
+            }
+
+            if (!db.AppRoles.Any())
+            {
+                var adminRole = new AppRole { Name = "Administrator", Description = "系统管理员" };
+                db.AppRoles.Add(adminRole);
+                db.SaveChanges();
+
+                var allMenus = db.AppMenus.ToList();
+                foreach (var m in allMenus)
+                    db.RoleMenus.Add(new RoleMenu { RoleId = adminRole.Id, MenuId = m.Id });
+                db.SaveChanges();
+            }
+
+            if (!db.AppUsers.Any())
+            {
+                var hasher = new PasswordHasher<AppUser>();
+                var admin = new AppUser
+                {
+                    UserName = "admin",
+                    DisplayName = "管理员",
+                    Enabled = true
+                };
+                admin.PasswordHash = hasher.HashPassword(admin, "Admin@123");
+
+                db.AppUsers.Add(admin);
+                db.SaveChanges();
+
+                var role = db.AppRoles.First(r => r.Name == "Administrator");
+                db.UserRoles.Add(new UserRole { UserId = admin.Id, RoleId = role.Id });
+                db.SaveChanges();
+            }
+        }
+
+        private static void SeedModbusDemo(AppDbContext db)
         {
             if (!db.ModbusServices.Any(x => x.Name == "Demo-Server-TCP"))
             {

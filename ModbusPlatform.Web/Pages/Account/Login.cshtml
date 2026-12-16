@@ -1,0 +1,23 @@
+﻿@page
+@model ModbusPlatform.Web.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "登录";
+}
+<div style="max-width: 360px; margin: 80px auto; padding: 24px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff;">
+    <h2 style="text-align: center;">Modbus 管理平台</h2>
+    @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+    {
+        <div style="color: red; margin-bottom: 12px;">@Model.ErrorMessage</div>
+    }
+    <form method="post">
+        <div style="margin-bottom: 12px;">
+            <label>用户名</label>
+            <input asp-for="UserName" style="width: 100%; padding: 8px; border: 1px solid #d9d9d9; border-radius: 4px;" />
+        </div>
+        <div style="margin-bottom: 12px;">
+            <label>密码</label>
+            <input asp-for="Password" type="password" style="width: 100%; padding: 8px; border: 1px solid #d9d9d9; border-radius: 4px;" />
+        </div>
+        <button type="submit" style="width: 100%; padding: 10px; background: #1890ff; color: #fff; border: none; border-radius: 4px;">登录</button>
+    </form>
+</div>

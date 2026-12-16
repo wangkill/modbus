@@ -1,5 +1,9 @@
 ﻿@page "/services/edit"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @page "/services/edit/{Id:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
 @using System
 @using System.Linq
 @using System.Threading.Tasks
@@ -170,3 +174,5 @@ else
         Nav.NavigateTo("/services");
     }
 }
+
+
