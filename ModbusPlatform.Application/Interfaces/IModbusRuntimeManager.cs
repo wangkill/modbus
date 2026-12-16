@@ -1,0 +1,15 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ModbusPlatform.Application.Interfaces
+{
+    public interface IModbusRuntimeManager
+    {
+        Task StartAsync(Guid serviceId, CancellationToken ct = default);
+        Task StopAsync(Guid serviceId, CancellationToken ct = default);
+        bool IsRunning(Guid serviceId);
+        IReadOnlyCollection<Guid> RunningServices { get; }
+    }
+}

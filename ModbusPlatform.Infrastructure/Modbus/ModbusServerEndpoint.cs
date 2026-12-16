@@ -12,7 +12,7 @@ using NModbus.Data;
 
 namespace ModbusPlatform.Infrastructure.Modbus
 {
-    public class ModbusServerEndpoint
+    public class ModbusServerEndpoint : IModbusEndpoint
     {
         private readonly ModbusService _service;
         private readonly IReadOnlyList<ModbusUnit> _units;
@@ -106,5 +106,3 @@ namespace ModbusPlatform.Infrastructure.Modbus
         }
     }
 }
-
-
