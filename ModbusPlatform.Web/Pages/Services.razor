@@ -1,6 +1,9 @@
 ﻿@page "/services"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System
+@using System.Collections.Generic
 @using System.Linq
+@using System.Threading.Tasks
 @using Microsoft.EntityFrameworkCore
 @using ModbusPlatform.Domain.Entities
 @using ModbusPlatform.Domain.Enums
@@ -10,74 +13,129 @@
 @inject IModbusRuntimeManager RuntimeManager
 @inject NavigationManager Nav
 
-<PageTitle>Modbus 服务列表</PageTitle>
+<PageTitle>服务管理</PageTitle>
 
-<h3 class="mb-3">Modbus 服务管理</h3>
-
-<div class="modbus-card">
-    <div class="modbus-card-header">
-        <h5 class="modbus-card-title">服务列表</h5>
-        <a class="btn btn-primary btn-sm" href="/services/edit">+ 新建服务</a>
+<div class="ref-page">
+    <div class="ref-toolbar">
+        <div class="ref-toolbar-left">
+            <h5 class="ref-toolbar-title">
+                <span class="ref-title-icon">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="2" y="4" width="20" height="16" rx="2"/>
+                        <line x1="6" y1="8" x2="6" y2="8"/>
+                        <line x1="10" y1="8" x2="10" y2="8"/>
+                        <circle cx="8" cy="12" r="1"/>
+                        <circle cx="12" cy="12" r="1"/>
+                        <line x1="16" y1="9" x2="16" y2="15"/>
+                    </svg>
+                </span>
+                服务管理
+            </h5>
+        </div>
+        <div class="ref-toolbar-right">
+            <input class="ref-search-input" placeholder="输入名称或端点查询..." @bind="_keyword" @bind:event="oninput" />
+            <button class="ref-btn" @onclick="ApplySearch">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>
+                </svg>
+                查询
+            </button>
+            <a class="ref-btn ref-btn-primary" href="/services/edit">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                新增
+            </a>
+        </div>
     </div>
 
-    <div class="table-responsive">
-        <table class="table table-bordered table-hover align-middle mb-0 modbus-table">
+    <div class="ref-table-wrap">
+        <table class="ref-table">
             <thead>
                 <tr>
+                    <th style="width: 70px;">序号</th>
                     <th>名称</th>
-                    <th style="width: 100px;">角色</th>
-                    <th style="width: 100px;">传输</th>
-                    <th>端点</th>
-                    <th style="width: 110px;">状态</th>
-                    <th style="width: 260px;">操作</th>
+                    <th>角色</th>
+                    <th>协议/传输</th>
+                    <th>端点地址</th>
+                    <th>更新时间</th>
+                    <th>状态</th>
+                    <th style="width: 170px;">操作</th>
                 </tr>
             </thead>
             <tbody>
-                @if (_services == null)
+                @if (_filtered == null || !_filtered.Any())
                 {
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-4">加载中...</td>
-                    </tr>
-                }
-                else if (!_services.Any())
-                {
-                    <tr>
-                        <td colspan="6" class="text-center text-muted py-4">暂无服务，请点击右上角新建。</td>
-                    </tr>
+                    <tr><td colspan="8" class="text-muted" style="padding: 32px;">暂无数据</td></tr>
                 }
                 else
                 {
-                    @foreach (var s in _services)
+                    var index = 0;
+                    foreach (var s in _filtered)
                     {
+                        index++;
                         var running = RuntimeManager.IsRunning(s.Id);
                         <tr>
-                            <td class="fw-semibold">@s.Name</td>
+                            <td>@index</td>
+                            <td style="font-weight: 500;">@s.Name</td>
                             <td>@s.Role</td>
-                            <td>@s.TransportType</td>
+                            <td>Modbus @s.TransportType</td>
                             <td>@FormatEndpoint(s)</td>
+                            <td>@((s.UpdatedAt ?? s.CreatedAt).ToLocalTime().ToString("yyyy-MM-dd HH:mm"))</td>
                             <td>
                                 @if (running)
                                 {
-                                    <span class="badge bg-success">运行中</span>
+                                    <span class="ref-tag ref-tag-info">正常</span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-secondary">已停止</span>
+                                    <span class="ref-tag ref-tag-default">已停止</span>
                                 }
                             </td>
                             <td>
-                                <div class="action-buttons">
-                                    <a class="btn btn-sm btn-outline-primary" href="@($"/services/detail/{s.Id}")">详情</a>
-                                    <a class="btn btn-sm btn-outline-secondary" href="@($"/services/edit/{s.Id}")">编辑</a>
+                                <div class="ref-actions">
+                                    <a class="ref-icon-btn" title="编辑" href="@($"/services/edit/{s.Id}")">
+                                        <svg width="16" height="16" class="ref-icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                                            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                                        </svg>
+                                    </a>
+
                                     @if (running)
                                     {
-                                        <button class="btn btn-sm btn-outline-warning" @onclick="() => StopAsync(s.Id)">停止</button>
+                                        <button class="ref-icon-btn danger" title="停止" @onclick="() => StopAsync(s.Id)">
+                                            <svg width="16" height="16" class="ref-icon-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <circle cx="12" cy="12" r="10"/>
+                                                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/>
+                                            </svg>
+                                        </button>
                                     }
                                     else
                                     {
-                                        <button class="btn btn-sm btn-outline-success" @onclick="() => StartAsync(s.Id)">启动</button>
+                                        <button class="ref-icon-btn" title="启动" @onclick="() => StartAsync(s.Id)">
+                                            <svg width="16" height="16" class="ref-icon-start" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <circle cx="12" cy="12" r="10"/>
+                                                <polygon points="10 8 16 12 10 16 10 8" fill="currentColor"/>
+                                            </svg>
+                                        </button>
                                     }
-                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(s.Id)">删除</button>
+
+                                    <a class="ref-icon-btn" title="详情" href="@($"/services/detail/{s.Id}")">
+                                        <svg width="16" height="16" class="ref-icon-edit" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                                            <circle cx="12" cy="12" r="3"/>
+                                        </svg>
+                                    </a>
+
+                                    <button class="ref-icon-btn danger" title="删除" @onclick="() => DeleteAsync(s.Id)">
+                                        <svg width="16" height="16" class="ref-icon-delete" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="3 6 5 6 21 6"/>
+                                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                                            <path d="M10 11v6"/><path d="M14 11v6"/>
+                                            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                                        </svg>
+                                    </button>
                                 </div>
                             </td>
                         </tr>
@@ -89,7 +147,9 @@
 </div>
 
 @code {
-    private List<ModbusService> _services;
+    private List<ModbusService> _services = new();
+    private List<ModbusService> _filtered = new();
+    private string _keyword = "";
 
     protected override async Task OnInitializedAsync()
     {
@@ -100,49 +160,51 @@
     {
         using var db = DbFactory.CreateDbContext();
         _services = await db.ModbusServices.OrderBy(s => s.Name).ToListAsync();
+        ApplySearch();
+    }
+
+    private void ApplySearch()
+    {
+        if (string.IsNullOrWhiteSpace(_keyword))
+        {
+            _filtered = _services.ToList();
+        }
+        else
+        {
+            var kw = _keyword.Trim();
+            _filtered = _services.Where(s =>
+                (s.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (s.Description?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (FormatEndpoint(s).Contains(kw, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+        }
     }
 
     private string FormatEndpoint(ModbusService s)
     {
         if (s.TransportType == ModbusTransportType.Rtu)
-        {
             return $"{s.SerialPortName ?? "?"} @ {s.BaudRate ?? 9600}";
-        }
         return $"{s.Host ?? "0.0.0.0"}:{s.Port ?? 502}";
     }
 
     private async Task StartAsync(Guid id)
     {
-        try
-        {
-            await RuntimeManager.StartAsync(id);
-        }
-        catch (Exception ex)
-        {
-            System.Console.WriteLine($"Start failed: {ex.Message}");
-        }
+        try { await RuntimeManager.StartAsync(id); }
+        catch (Exception ex) { System.Console.WriteLine($"Start failed: {ex.Message}"); }
         StateHasChanged();
     }
 
     private async Task StopAsync(Guid id)
     {
-        try
-        {
-            await RuntimeManager.StopAsync(id);
-        }
-        catch (Exception ex)
-        {
-            System.Console.WriteLine($"Stop failed: {ex.Message}");
-        }
+        try { await RuntimeManager.StopAsync(id); }
+        catch (Exception ex) { System.Console.WriteLine($"Stop failed: {ex.Message}"); }
         StateHasChanged();
     }
 
     private async Task DeleteAsync(Guid id)
     {
         if (RuntimeManager.IsRunning(id))
-        {
             await RuntimeManager.StopAsync(id);
-        }
 
         using var db = DbFactory.CreateDbContext();
         var s = await db.ModbusServices.FirstOrDefaultAsync(x => x.Id == id);

@@ -3,7 +3,6 @@
 @using System
 @using System.Collections.Generic
 @using System.Linq
-@using System.Threading
 @using System.Threading.Tasks
 @using Microsoft.EntityFrameworkCore
 @using ModbusPlatform.Domain.Entities
@@ -17,57 +16,75 @@
 
 <PageTitle>实时监控</PageTitle>
 
-<h3 class="mb-3">实时监控</h3>
-
-<div class="modbus-card">
-    <div class="modbus-card-header">
-        <h5 class="modbus-card-title">数据点实时值</h5>
-        <button class="btn btn-sm btn-outline-secondary" @onclick="ReloadMetaAsync">重新加载元数据</button>
+<div class="ref-page">
+    <div class="ref-toolbar">
+        <div class="ref-toolbar-left">
+            <h5 class="ref-toolbar-title">
+                <span class="ref-title-icon">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                    </svg>
+                </span>
+                实时监控
+            </h5>
+        </div>
+        <div class="ref-toolbar-right">
+            <input class="ref-search-input" placeholder="输入服务名或点位查询..." @bind="_keyword" @bind:event="oninput" />
+            <button class="ref-btn" @onclick="ReloadMetaAsync">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="23 4 23 10 17 10"/>
+                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                </svg>
+                刷新
+            </button>
+        </div>
     </div>
 
-    <div class="table-responsive">
-        <table class="table table-bordered table-striped table-hover align-middle mb-0 modbus-table">
+    <div class="ref-table-wrap">
+        <table class="ref-table">
             <thead>
                 <tr>
-                    <th>服务</th>
-                    <th style="width: 90px;">角色</th>
-                    <th style="width: 100px;">运行状态</th>
+                    <th style="width: 70px;">序号</th>
+                    <th>服务名称</th>
+                    <th>角色</th>
                     <th>数据点</th>
                     <th style="width: 90px;">地址</th>
-                    <th style="width: 110px;">类型</th>
+                    <th>类型</th>
                     <th style="width: 140px;">当前值</th>
-                    <th style="width: 130px;">更新时间</th>
+                    <th style="width: 140px;">更新时间</th>
+                    <th style="width: 100px;">状态</th>
                 </tr>
             </thead>
             <tbody>
-                @if (!_items.Any())
+                @if (!_filtered.Any())
                 {
-                    <tr>
-                        <td colspan="8" class="text-center text-muted py-4">暂无数据点。</td>
-                    </tr>
+                    <tr><td colspan="9" class="text-muted" style="padding: 32px;">暂无数据点</td></tr>
                 }
                 else
                 {
-                    @foreach (var item in _items)
+                    var idx = 0;
+                    foreach (var item in _filtered)
                     {
+                        idx++;
                         <tr>
-                            <td class="fw-semibold">@item.ServiceName</td>
+                            <td>@idx</td>
+                            <td style="font-weight: 500;">@item.ServiceName</td>
                             <td>@item.Role</td>
-                            <td>
-                                @if (item.IsRunning)
-                                {
-                                    <span class="badge bg-success">运行中</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-secondary">已停止</span>
-                                }
-                            </td>
                             <td>@item.DataPointName</td>
                             <td>@item.Address</td>
                             <td>@item.DataType</td>
-                            <td class="fw-bold text-primary">@item.Value</td>
-                            <td class="text-muted small">@item.Timestamp?.ToString("HH:mm:ss.fff")</td>
+                            <td style="font-weight: 600; color: #1677ff;">@item.Value</td>
+                            <td>@item.Timestamp?.ToString("HH:mm:ss.fff")</td>
+                            <td>
+                                @if (item.IsRunning)
+                                {
+                                    <span class="ref-tag ref-tag-info">正常</span>
+                                }
+                                else
+                                {
+                                    <span class="ref-tag ref-tag-default">已停止</span>
+                                }
+                            </td>
                         </tr>
                     }
                 }
@@ -78,6 +95,8 @@
 
 @code {
     private List<MonitorItem> _items = new();
+    private List<MonitorItem> _filtered = new();
+    private string _keyword = "";
     private System.Threading.Timer _timer;
 
     protected override async Task OnInitializedAsync()
@@ -113,6 +132,7 @@
         })).ToList();
 
         RefreshValues();
+        ApplySearch();
     }
 
     private void RefreshValues()
@@ -125,6 +145,21 @@
                 item.Timestamp = DateTime.Now;
             }
             item.IsRunning = RuntimeManager.IsRunning(item.ServiceId);
+        }
+        ApplySearch();
+    }
+
+    private void ApplySearch()
+    {
+        if (string.IsNullOrWhiteSpace(_keyword))
+            _filtered = _items.ToList();
+        else
+        {
+            var kw = _keyword.Trim();
+            _filtered = _items.Where(x =>
+                (x.ServiceName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.DataPointName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
+            ).ToList();
         }
     }
 

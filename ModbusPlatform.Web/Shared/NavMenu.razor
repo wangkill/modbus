@@ -1,47 +1,95 @@
-﻿@using System.Security.Claims
+﻿@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Security.Claims
+@using System.Threading.Tasks
 @using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
 @using ModbusPlatform.Application.Interfaces
 @using ModbusPlatform.Domain.Entities
 @inject IMenuService MenuService
+@inject NavigationManager Nav
+@implements IDisposable
 
-<div class="d-flex flex-column flex-shrink-0 p-2 bg-dark text-white" style="width: 220px; min-height: 100vh;">
-    <div class="px-2 py-3 mb-2 border-bottom border-secondary">
-        <span class="fs-5 fw-semibold">Modbus 平台</span>
+<aside class="sidebar-menu">
+    <div class="sidebar-brand">
+        <span class="sidebar-brand-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="2" y="3" width="20" height="14" rx="2"/>
+                <line x1="8" y1="21" x2="16" y2="21"/>
+                <line x1="12" y1="17" x2="12" y2="21"/>
+            </svg>
+        </span>
+        Modbus 平台
     </div>
-    <ul class="nav nav-pills flex-column mb-auto">
+
+    <nav class="sidebar-nav">
         @foreach (var menu in _menus)
         {
-            if (menu.Children != null && menu.Children.Count > 0)
+            var hasChildren = menu.Children != null && menu.Children.Any();
+            var isExpanded = _expanded.Contains(menu.Id) || (hasChildren && menu.Children.Any(c => IsActive(c.Path)));
+            var parentActive = !hasChildren && IsActive(menu.Path);
+
+            if (hasChildren)
             {
-                <li class="nav-item mb-1">
-                    <div class="text-secondary small px-3 py-1">@menu.Name</div>
-                    @foreach (var child in menu.Children)
+                <div class="menu-group">
+                    <div class="menu-item @(isExpanded ? "active-parent" : "")"
+                         @onclick="() => ToggleExpand(menu.Id)">
+                        <span class="menu-icon">
+                            @RenderIcon(menu.Icon, 17)
+                        </span>
+                        <span class="menu-title">@menu.Name</span>
+                        <span class="menu-arrow @(isExpanded ? "open" : "")">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                                <polyline points="9 18 15 12 9 6"/>
+                            </svg>
+                        </span>
+                    </div>
+
+                    @if (isExpanded)
                     {
-                        <a href="@child.Path" class="nav-link text-white">
-                            @child.Name
-                        </a>
+                        <div class="submenu-list">
+                            @foreach (var child in menu.Children)
+                            {
+                                var childActive = IsActive(child.Path);
+                                <a href="@child.Path" class="submenu-item @(childActive ? "active" : "")">
+                                    <span class="submenu-icon">
+                                        @RenderIcon(child.Icon, 14)
+                                    </span>
+                                    <span>@child.Name</span>
+                                </a>
+                            }
+                        </div>
                     }
-                </li>
+                </div>
             }
             else
             {
-                <li class="nav-item mb-1">
-                    <a href="@menu.Path" class="nav-link text-white">
-                        @menu.Name
+                <div class="menu-group">
+                    <a href="@menu.Path" class="menu-item @(parentActive ? "active" : "")">
+                        <span class="menu-icon">
+                            @RenderIcon(menu.Icon, 17)
+                        </span>
+                        <span class="menu-title">@menu.Name</span>
                     </a>
-                </li>
+                </div>
             }
         }
-    </ul>
-</div>
+    </nav>
+</aside>
 
 @code {
     private List<AppMenu> _menus = new();
+    private HashSet<Guid> _expanded = new();
+    private string _currentPath = "/";
 
     [CascadingParameter] private Task<AuthenticationState> AuthenticationStateTask { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
+        Nav.LocationChanged += OnLocationChanged;
+        UpdateCurrentPath();
+
         try
         {
             var authState = await AuthenticationStateTask;
@@ -49,6 +97,9 @@
             if (Guid.TryParse(userIdStr, out var userId))
             {
                 _menus = await MenuService.GetMenusForUserAsync(userId);
+                // 默认展开包含子菜单的一级菜单
+                foreach (var m in _menus.Where(x => x.Children != null && x.Children.Any()))
+                    _expanded.Add(m.Id);
             }
         }
         catch (Exception ex)
@@ -56,5 +107,73 @@
             System.Console.WriteLine($"[NavMenu] load failed: {ex.Message}");
         }
     }
-}
 
+    private void ToggleExpand(Guid id)
+    {
+        if (_expanded.Contains(id))
+            _expanded.Remove(id);
+        else
+            _expanded.Add(id);
+    }
+
+    private void OnLocationChanged(object sender, LocationChangedEventArgs e)
+    {
+        UpdateCurrentPath();
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateCurrentPath()
+    {
+        var rel = Nav.ToBaseRelativePath(Nav.Uri);
+        if (string.IsNullOrEmpty(rel))
+            _currentPath = "/";
+        else
+            _currentPath = "/" + rel.Split('?')[0].Trim('/');
+    }
+
+    private bool IsActive(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        if (path == "/") return _currentPath == "/";
+        var p = "/" + path.Trim('/');
+        return _currentPath.Equals(p, StringComparison.OrdinalIgnoreCase)
+            || _currentPath.StartsWith(p + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private RenderFragment RenderIcon(string iconName, int size) => __builder =>
+    {
+        var key = (iconName ?? "").Trim().ToLowerInvariant();
+        switch (key)
+        {
+            case "dashboard":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"3\" width=\"7\" height=\"7\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"7\"/><rect x=\"14\" y=\"14\" width=\"7\" height=\"7\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\"/></svg>");
+                break;
+            case "api":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/><line x1=\"6\" y1=\"8\" x2=\"6\" y2=\"8\"/><line x1=\"10\" y1=\"8\" x2=\"10\" y2=\"8\"/><circle cx=\"8\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><line x1=\"16\" y1=\"9\" x2=\"16\" y2=\"15\"/></svg>");
+                break;
+            case "monitor":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><polyline points=\"22 12 18 12 15 21 9 3 6 12 2 12\"/></svg>");
+                break;
+            case "setting":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z\"/></svg>");
+                break;
+            case "user":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/></svg>");
+                break;
+            case "team":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"/></svg>");
+                break;
+            case "menu":
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><line x1=\"8\" y1=\"6\" x2=\"21\" y2=\"6\"/><line x1=\"8\" y1=\"12\" x2=\"21\" y2=\"12\"/><line x1=\"8\" y1=\"18\" x2=\"21\" y2=\"18\"/><circle cx=\"4\" cy=\"6\" r=\"1\"/><circle cx=\"4\" cy=\"12\" r=\"1\"/><circle cx=\"4\" cy=\"18\" r=\"1\"/></svg>");
+                break;
+            default:
+                __builder.AddMarkupContent(0, $"<svg width=\"{size}\" height=\"{size}\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><circle cx=\"12\" cy=\"12\" r=\"4\"/></svg>");
+                break;
+        }
+    };
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}
