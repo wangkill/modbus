@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
@@ -22,11 +23,21 @@ namespace ModbusPlatform.Web.Pages.Account
         [BindProperty] public string Password { get; set; }
         public string ErrorMessage { get; set; }
 
-        public void OnGet() { }
+        public void OnGet()
+        {
+        }
 
         public async Task<IActionResult> OnPostAsync()
         {
-            var user = await _authService.ValidateUserAsync(UserName, Password);
+            Console.WriteLine($"[Login] OnPostAsync UserName='{UserName}', Password.Length={Password?.Length ?? 0}");
+
+            if (string.IsNullOrWhiteSpace(UserName) || string.IsNullOrEmpty(Password))
+            {
+                ErrorMessage = "请输入用户名和密码";
+                return Page();
+            }
+
+            var user = await _authService.ValidateUserAsync(UserName.Trim(), Password);
             if (user == null)
             {
                 ErrorMessage = "用户名或密码错误";
@@ -41,14 +52,21 @@ namespace ModbusPlatform.Web.Pages.Account
             };
 
             foreach (var ur in user.UserRoles)
-                claims.Add(new Claim(ClaimTypes.Role, ur.Role.Name));
+            {
+                if (ur.Role != null)
+                    claims.Add(new Claim(ClaimTypes.Role, ur.Role.Name));
+            }
 
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 new ClaimsPrincipal(identity));
 
-            return Redirect("/");
+            var returnUrl = Request.Query["returnUrl"].ToString();
+            if (string.IsNullOrWhiteSpace(returnUrl) || !Url.IsLocalUrl(returnUrl))
+                returnUrl = "/";
+
+            return Redirect(returnUrl);
         }
     }
 }

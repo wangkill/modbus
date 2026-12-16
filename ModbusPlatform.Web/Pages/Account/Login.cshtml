@@ -3,23 +3,35 @@
 @{
     ViewData["Title"] = "登录";
 }
-<div style="max-width: 360px; margin: 80px auto; padding: 24px; border: 1px solid #e8e8e8; border-radius: 8px; background: #fff;">
-    <h2 style="text-align: center;">Modbus 管理平台</h2>
+
+<div style="max-width: 380px; margin: 100px auto; padding: 32px; background: #fff; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.08); font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;">
+    <h2 style="text-align: center; margin-bottom: 8px; color: #001529;">Modbus 管理平台</h2>
+    <p style="text-align: center; color: #999; margin-bottom: 24px; font-size: 13px;">请使用后台账号登录</p>
+
     @if (!string.IsNullOrEmpty(Model.ErrorMessage))
     {
-        <div style="color: red; margin-bottom: 12px;">@Model.ErrorMessage</div>
+        <div style="background: #fff2f0; border: 1px solid #ffccc7; color: #cf1322; padding: 8px 12px; border-radius: 4px; margin-bottom: 16px; font-size: 13px;">
+            @Model.ErrorMessage
+        </div>
     }
+
     <form method="post">
-    @Html.AntiForgeryToken()
-        <div style="margin-bottom: 12px;">
-            <label>用户名</label>
-            <input asp-for="UserName" style="width: 100%; padding: 8px; border: 1px solid #d9d9d9; border-radius: 4px;" />
+        @Html.AntiForgeryToken()
+        <div style="margin-bottom: 16px;">
+            <label for="UserName" style="display: block; margin-bottom: 6px; font-weight: 500; color: #333;">用户名</label>
+            <input type="text" name="UserName" id="UserName" value="@Model.UserName"
+                   autocomplete="username" required
+                   style="width: 100%; padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 4px; box-sizing: border-box;" />
         </div>
-        <div style="margin-bottom: 12px;">
-            <label>密码</label>
-            <input asp-for="Password" type="password" style="width: 100%; padding: 8px; border: 1px solid #d9d9d9; border-radius: 4px;" />
+        <div style="margin-bottom: 20px;">
+            <label for="Password" style="display: block; margin-bottom: 6px; font-weight: 500; color: #333;">密码</label>
+            <input type="password" name="Password" id="Password"
+                   autocomplete="current-password" required
+                   style="width: 100%; padding: 8px 12px; border: 1px solid #d9d9d9; border-radius: 4px; box-sizing: border-box;" />
         </div>
-        <button type="submit" style="width: 100%; padding: 10px; background: #1890ff; color: #fff; border: none; border-radius: 4px;">登录</button>
+        <button type="submit"
+                style="width: 100%; padding: 10px; background: #1890ff; color: #fff; border: none; border-radius: 4px; font-size: 15px; cursor: pointer;">
+            登录
+        </button>
     </form>
 </div>
-
