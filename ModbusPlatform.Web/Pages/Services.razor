@@ -1,0 +1,144 @@
+﻿@page "/services"
+@using System.Linq
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Domain.Enums
+@using ModbusPlatform.Application.Interfaces
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IModbusRuntimeManager RuntimeManager
+@inject NavigationManager Nav
+
+<PageTitle>Modbus 服务列表</PageTitle>
+
+<h1>Modbus 服务列表</h1>
+
+<p>
+    <a class="btn btn-primary" href="/services/edit">+ 新建服务</a>
+</p>
+
+@if (_services == null)
+{
+    <p><em>加载中...</em></p>
+}
+else if (!_services.Any())
+{
+    <p>暂无服务。</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>名称</th>
+                <th>角色</th>
+                <th>传输</th>
+                <th>端点</th>
+                <th>状态</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var s in _services)
+            {
+                var running = RuntimeManager.IsRunning(s.Id);
+                <tr>
+                    <td>@s.Name</td>
+                    <td>@s.Role</td>
+                    <td>@s.TransportType</td>
+                    <td>@FormatEndpoint(s)</td>
+                    <td>
+                        @if (running)
+                        {
+                            <span class="badge bg-success">运行中</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">已停止</span>
+                        }
+                    </td>
+                    <td>
+                        <a class="btn btn-sm btn-outline-primary" href="@($"/services/detail/{s.Id}")">详情</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="@($"/services/edit/{s.Id}")">编辑</a>
+                        @if (running)
+                        {
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => StopAsync(s.Id)">停止</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-outline-success" @onclick="() => StartAsync(s.Id)">启动</button>
+                        }
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(s.Id)">删除</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<ModbusService> _services;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        _services = await db.ModbusServices.OrderBy(s => s.Name).ToListAsync();
+    }
+
+    private string FormatEndpoint(ModbusService s)
+    {
+        if (s.TransportType == ModbusTransportType.Rtu)
+        {
+            return $"{s.SerialPortName ?? "?"} @ {s.BaudRate ?? 9600}";
+        }
+        return $"{s.Host ?? "0.0.0.0"}:{s.Port ?? 502}";
+    }
+
+    private async Task StartAsync(Guid id)
+    {
+        try
+        {
+            await RuntimeManager.StartAsync(id);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Start failed: {ex.Message}");
+        }
+        StateHasChanged();
+    }
+
+    private async Task StopAsync(Guid id)
+    {
+        try
+        {
+            await RuntimeManager.StopAsync(id);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Stop failed: {ex.Message}");
+        }
+        StateHasChanged();
+    }
+
+    private async Task DeleteAsync(Guid id)
+    {
+        if (RuntimeManager.IsRunning(id))
+        {
+            await RuntimeManager.StopAsync(id);
+        }
+
+        using var db = DbFactory.CreateDbContext();
+        var s = await db.ModbusServices.FirstOrDefaultAsync(x => x.Id == id);
+        if (s != null)
+        {
+            db.ModbusServices.Remove(s);
+            await db.SaveChangesAsync();
+        }
+        await ReloadAsync();
+    }
+}

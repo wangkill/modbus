@@ -1,0 +1,172 @@
+﻿@page "/services/edit"
+@page "/services/edit/{Id:guid}"
+@using System
+@using System.Linq
+@using System.Threading.Tasks
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Domain.Enums
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(_isNew ? "新建服务" : "编辑服务")</PageTitle>
+
+<h1>@(_isNew ? "新建服务" : "编辑服务")</h1>
+
+@if (_service == null)
+{
+    <p><em>加载中...</em></p>
+}
+else
+{
+    <div class="mb-3">
+        <label class="form-label">名称</label>
+        <input class="form-control" @bind="_service.Name" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">描述</label>
+        <input class="form-control" @bind="_service.Description" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label">角色</label>
+        <select class="form-select" @bind="_service.Role">
+            <option value="@ModbusRole.Server">Server（对外提供服务）</option>
+            <option value="@ModbusRole.Master">Master（主动采集）</option>
+        </select>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">传输方式</label>
+        <select class="form-select" @bind="_service.TransportType">
+            <option value="@ModbusTransportType.Tcp">TCP</option>
+            @if (_service.Role == ModbusRole.Master)
+            {
+                <option value="@ModbusTransportType.Rtu">RTU（串口）</option>
+            }
+        </select>
+    </div>
+
+    @if (_service.TransportType == ModbusTransportType.Rtu)
+    {
+        <div class="mb-3">
+            <label class="form-label">串口</label>
+            <input class="form-control" @bind="_service.SerialPortName" placeholder="COM1" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">波特率</label>
+            <input type="number" class="form-control" @bind="_service.BaudRate" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">数据位</label>
+            <input type="number" class="form-control" @bind="_service.DataBits" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">校验</label>
+            <select class="form-select" @bind="_service.Parity">
+                <option value="@SerialParity.None">None</option>
+                <option value="@SerialParity.Odd">Odd</option>
+                <option value="@SerialParity.Even">Even</option>
+            </select>
+        </div>
+        <div class="mb-3">
+            <label class="form-label">停止位</label>
+            <select class="form-select" @bind="_service.StopBits">
+                <option value="@SerialStopBits.One">1</option>
+                <option value="@SerialStopBits.Two">2</option>
+            </select>
+        </div>
+    }
+    else
+    {
+        <div class="mb-3">
+            <label class="form-label">Host</label>
+            <input class="form-control" @bind="_service.Host" placeholder="127.0.0.1" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Port</label>
+            <input type="number" class="form-control" @bind="_service.Port" />
+        </div>
+    }
+
+    <div class="mb-3">
+        <label class="form-label">默认 UnitId / 目标站号</label>
+        <input type="number" class="form-control" @bind="_service.UnitId" />
+    </div>
+
+    @if (_service.Role == ModbusRole.Master)
+    {
+        <div class="mb-3">
+            <label class="form-label">轮询周期 (ms)</label>
+            <input type="number" class="form-control" @bind="_service.PollingIntervalMs" />
+        </div>
+    }
+
+    <div class="mb-3 form-check">
+        <input type="checkbox" class="form-check-input" @bind="_service.Enabled" />
+        <label class="form-check-label">启用（程序启动时自动运行）</label>
+    </div>
+
+    <button class="btn btn-primary" @onclick="SaveAsync">保存</button>
+    <button class="btn btn-secondary" @onclick="Cancel">取消</button>
+}
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+
+    private ModbusService _service;
+    private bool _isNew => !Id.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+
+        if (Id.HasValue)
+        {
+            _service = await db.ModbusServices.FirstOrDefaultAsync(s => s.Id == Id.Value);
+            if (_service == null)
+            {
+                Nav.NavigateTo("/services");
+                return;
+            }
+        }
+        else
+        {
+            _service = new ModbusService
+            {
+                Name = "New Service",
+                Role = ModbusRole.Master,
+                TransportType = ModbusTransportType.Tcp,
+                Host = "127.0.0.1",
+                Port = 502,
+                UnitId = 1,
+                PollingIntervalMs = 1000,
+                Enabled = true
+            };
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+
+        _service.UpdatedAt = DateTime.UtcNow;
+
+        if (Id.HasValue)
+        {
+            db.ModbusServices.Update(_service);
+        }
+        else
+        {
+            _service.CreatedAt = DateTime.UtcNow;
+            db.ModbusServices.Add(_service);
+        }
+        await db.SaveChangesAsync();
+
+        Nav.NavigateTo($"/services/detail/{_service.Id}");
+    }
+
+    private void Cancel()
+    {
+        Nav.NavigateTo("/services");
+    }
+}

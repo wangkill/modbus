@@ -5,7 +5,6 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using ModbusPlatform.Application.Interfaces;
 using ModbusPlatform.Domain.Entities;
 using ModbusPlatform.Domain.Enums;
@@ -15,7 +14,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
 {
     public class ModbusRuntimeManager : IModbusRuntimeManager
     {
-        private readonly IServiceScopeFactory _scopeFactory;
+        private readonly IDbContextFactory<AppDbContext> _dbFactory;
         private readonly ITagValueStore _tagValueStore;
 
         private readonly ConcurrentDictionary<Guid, IModbusEndpoint> _running =
@@ -23,9 +22,9 @@ namespace ModbusPlatform.Infrastructure.Modbus
 
         private readonly SemaphoreSlim _lock = new SemaphoreSlim(1, 1);
 
-        public ModbusRuntimeManager(IServiceScopeFactory scopeFactory, ITagValueStore tagValueStore)
+        public ModbusRuntimeManager(IDbContextFactory<AppDbContext> dbFactory, ITagValueStore tagValueStore)
         {
-            _scopeFactory = scopeFactory;
+            _dbFactory = dbFactory;
             _tagValueStore = tagValueStore;
         }
 
@@ -36,8 +35,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
             {
                 if (_running.ContainsKey(serviceId)) return;
 
-                using var scope = _scopeFactory.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                using var db = _dbFactory.CreateDbContext();
 
                 var service = await db.ModbusServices
                     .Include(s => s.Units).ThenInclude(u => u.DataPoints)

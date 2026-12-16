@@ -1,0 +1,134 @@
+﻿@page "/monitor"
+@using System
+@using System.Collections.Generic
+@using System.Linq
+@using System.Threading
+@using System.Threading.Tasks
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Domain.Enums
+@using ModbusPlatform.Application.Interfaces
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ITagValueStore TagStore
+@inject IModbusRuntimeManager RuntimeManager
+@implements IDisposable
+
+<PageTitle>实时监控</PageTitle>
+
+<h1>实时监控</h1>
+
+<p>
+    <button class="btn btn-sm btn-outline-secondary" @onclick="ReloadMetaAsync">重新加载元数据</button>
+</p>
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>服务</th>
+            <th>角色</th>
+            <th>运行状态</th>
+            <th>数据点</th>
+            <th>地址</th>
+            <th>类型</th>
+            <th>当前值</th>
+            <th>更新时间</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var item in _items)
+        {
+            <tr>
+                <td>@item.ServiceName</td>
+                <td>@item.Role</td>
+                <td>
+                    @if (item.IsRunning)
+                    {
+                        <span class="badge bg-success">运行中</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">已停止</span>
+                    }
+                </td>
+                <td>@item.DataPointName</td>
+                <td>@item.Address</td>
+                <td>@item.DataType</td>
+                <td>@item.Value</td>
+                <td>@item.Timestamp?.ToString("HH:mm:ss.fff")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private List<MonitorItem> _items = new();
+    private Timer _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadMetaAsync();
+        RefreshValues();
+
+        _timer = new Timer(_ => InvokeAsync(() =>
+        {
+            RefreshValues();
+            StateHasChanged();
+        }), null, 500, 500);
+    }
+
+    private async Task ReloadMetaAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        var services = await db.ModbusServices
+            .Include(s => s.DataPoints)
+            .OrderBy(s => s.Name)
+            .ToListAsync();
+
+        _items = services.SelectMany(s => s.DataPoints.Select(dp => new MonitorItem
+        {
+            ServiceId = s.Id,
+            ServiceName = s.Name,
+            Role = s.Role,
+            DataPointId = dp.Id,
+            DataPointName = dp.Name,
+            Address = dp.Address,
+            DataType = dp.DataType,
+            IsRunning = RuntimeManager.IsRunning(s.Id)
+        })).ToList();
+
+        RefreshValues();
+    }
+
+    private void RefreshValues()
+    {
+        foreach (var item in _items)
+        {
+            if (TagStore.TryGet(item.DataPointId, out var v) && v != null)
+            {
+                item.Value = v.ToString();
+                item.Timestamp = DateTime.Now;
+            }
+            item.IsRunning = RuntimeManager.IsRunning(item.ServiceId);
+        }
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
+    }
+
+    public class MonitorItem
+    {
+        public Guid ServiceId { get; set; }
+        public string ServiceName { get; set; }
+        public ModbusRole Role { get; set; }
+        public Guid DataPointId { get; set; }
+        public string DataPointName { get; set; }
+        public ushort Address { get; set; }
+        public ModbusDataType DataType { get; set; }
+        public string Value { get; set; } = "(未采集)";
+        public DateTime? Timestamp { get; set; }
+        public bool IsRunning { get; set; }
+    }
+}

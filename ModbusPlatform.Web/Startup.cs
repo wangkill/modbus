@@ -27,7 +27,7 @@ namespace ModbusPlatform.Web
 
         public void ConfigureServices(IServiceCollection services)
         {
-            services.AddDbContext<AppDbContext>(options =>
+            services.AddDbContextFactory<AppDbContext>(options =>
                 options.UseSqlite(Configuration.GetConnectionString("DefaultConnection")));
 
             services.AddSingleton<ITagValueStore, InMemoryTagValueStore>();
@@ -61,9 +61,9 @@ namespace ModbusPlatform.Web
                 endpoints.MapFallbackToPage("/_Host");
             });
 
-            using (var scope = app.ApplicationServices.CreateScope())
+            var dbFactory = app.ApplicationServices.GetRequiredService<IDbContextFactory<AppDbContext>>();
+            using (var db = dbFactory.CreateDbContext())
             {
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 SeedData(db);
             }
 
@@ -149,13 +149,11 @@ namespace ModbusPlatform.Web
         {
             try
             {
-                using var scope = sp.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                var dbFactory = sp.GetRequiredService<IDbContextFactory<AppDbContext>>();
                 var mgr = sp.GetRequiredService<IModbusRuntimeManager>();
 
-                var services = db.ModbusServices
-                    .Where(s => s.Enabled)
-                    .ToList();
+                using var db = dbFactory.CreateDbContext();
+                var services = db.ModbusServices.Where(s => s.Enabled).ToList();
 
                 foreach (var s in services)
                 {

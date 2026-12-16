@@ -1,0 +1,312 @@
+﻿@page "/services/detail/{Id:guid}"
+@using System
+@using System.Linq
+@using System.Threading.Tasks
+@using Microsoft.EntityFrameworkCore
+@using ModbusPlatform.Domain.Entities
+@using ModbusPlatform.Domain.Enums
+@using ModbusPlatform.Application.Interfaces
+@using ModbusPlatform.Infrastructure.Persistence
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject IModbusRuntimeManager RuntimeManager
+@inject NavigationManager Nav
+
+<PageTitle>@(_service?.Name ?? "服务详情")</PageTitle>
+
+@if (_service == null)
+{
+    <p><em>加载中...</em></p>
+}
+else
+{
+    <h1>@_service.Name</h1>
+    <p>@_service.Description</p>
+
+    <div class="mb-3">
+        <strong>角色：</strong>@_service.Role
+        &nbsp;|&nbsp;
+        <strong>传输：</strong>@_service.TransportType
+        &nbsp;|&nbsp;
+        <strong>状态：</strong>
+        @if (_running)
+        {
+            <span class="badge bg-success">运行中</span>
+        }
+        else
+        {
+            <span class="badge bg-secondary">已停止</span>
+        }
+    </div>
+
+    @if (_running)
+    {
+        <button class="btn btn-danger" @onclick="StopAsync">停止</button>
+    }
+    else
+    {
+        <button class="btn btn-success" @onclick="StartAsync">启动</button>
+    }
+    <a class="btn btn-secondary" href="@($"/services/edit/{_service.Id}")">编辑服务</a>
+    <a class="btn btn-outline-secondary" href="/services">返回列表</a>
+
+    <hr />
+
+    @if (_service.Role == ModbusRole.Server)
+    {
+        <h3>Units</h3>
+        @if (!_service.Units.Any())
+        {
+            <p><em>尚未添加 Unit。</em></p>
+        }
+        <table class="table">
+            <thead>
+                <tr><th>UnitId</th><th>描述</th><th></th></tr>
+            </thead>
+            <tbody>
+                @foreach (var u in _service.Units)
+                {
+                    <tr>
+                        <td>@u.UnitId</td>
+                        <td>@u.Description</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteUnitAsync(u)">删除</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <div class="row mb-3 g-2">
+            <div class="col">
+                <input type="number" class="form-control" placeholder="UnitId (1-247)" @bind="_newUnitId" />
+            </div>
+            <div class="col">
+                <input type="text" class="form-control" placeholder="描述" @bind="_newUnitDesc" />
+            </div>
+            <div class="col-auto">
+                <button class="btn btn-primary" @onclick="AddUnitAsync">添加 Unit</button>
+            </div>
+        </div>
+
+        <h3>数据点（按 Unit 分组）</h3>
+        @foreach (var unit in _service.Units)
+        {
+            <h4>Unit @unit.UnitId @(string.IsNullOrWhiteSpace(unit.Description) ? "" : $"- {unit.Description}")</h4>
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>名称</th>
+                        <th>寄存器类型</th>
+                        <th>地址</th>
+                        <th>数据类型</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var dp in unit.DataPoints)
+                    {
+                        <tr>
+                            <td>@dp.Name</td>
+                            <td>@dp.RegisterType</td>
+                            <td>@dp.Address</td>
+                            <td>@dp.DataType</td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDataPointAsync(dp)">删除</button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+    else
+    {
+        <h3>数据点</h3>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>名称</th>
+                    <th>寄存器类型</th>
+                    <th>地址</th>
+                    <th>数据类型</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var dp in _service.DataPoints.Where(d => d.ModbusUnitId == null))
+                {
+                    <tr>
+                        <td>@dp.Name</td>
+                        <td>@dp.RegisterType</td>
+                        <td>@dp.Address</td>
+                        <td>@dp.DataType</td>
+                        <td>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteDataPointAsync(dp)">删除</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+
+    <h3>添加数据点</h3>
+    @if (_service.Role == ModbusRole.Server && _service.Units.Any())
+    {
+        <div class="mb-2">
+            <label class="form-label">目标 Unit：</label>
+            <select class="form-select" @bind="_selectedUnitId">
+                <option value="">-- 请选择 Unit --</option>
+                @foreach (var u in _service.Units)
+                {
+                    <option value="@u.Id">Unit @u.UnitId @u.Description</option>
+                }
+            </select>
+        </div>
+    }
+    <div class="row mb-3 g-2">
+        <div class="col">
+            <input type="text" class="form-control" placeholder="名称" @bind="_newDpName" />
+        </div>
+        <div class="col">
+            <select class="form-select" @bind="_newDpRegisterType">
+                @foreach (ModbusRegisterType t in Enum.GetValues(typeof(ModbusRegisterType)))
+                {
+                    <option value="@t">@t</option>
+                }
+            </select>
+        </div>
+        <div class="col">
+            <input type="number" class="form-control" placeholder="地址" @bind="_newDpAddress" />
+        </div>
+        <div class="col">
+            <select class="form-select" @bind="_newDpDataType">
+                @foreach (ModbusDataType t in Enum.GetValues(typeof(ModbusDataType)))
+                {
+                    <option value="@t">@t</option>
+                }
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" @onclick="AddDataPointAsync">添加</button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private ModbusService _service;
+    private bool _running;
+
+    private byte _newUnitId = 1;
+    private string _newUnitDesc;
+
+    private string _newDpName;
+    private ModbusRegisterType _newDpRegisterType = ModbusRegisterType.HoldingRegister;
+    private ushort _newDpAddress;
+    private ModbusDataType _newDpDataType = ModbusDataType.UInt16;
+    private string _selectedUnitId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        using var db = DbFactory.CreateDbContext();
+        _service = await db.ModbusServices
+            .Include(s => s.Units).ThenInclude(u => u.DataPoints)
+            .Include(s => s.DataPoints)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(s => s.Id == Id);
+
+        _running = RuntimeManager.IsRunning(Id);
+    }
+
+    private async Task StartAsync()
+    {
+        try { await RuntimeManager.StartAsync(Id); }
+        catch (Exception ex) { Console.WriteLine($"Start failed: {ex.Message}"); }
+        await ReloadAsync();
+    }
+
+    private async Task StopAsync()
+    {
+        try { await RuntimeManager.StopAsync(Id); }
+        catch (Exception ex) { Console.WriteLine($"Stop failed: {ex.Message}"); }
+        await ReloadAsync();
+    }
+
+    private async Task AddUnitAsync()
+    {
+        if (_service == null) return;
+
+        using var db = DbFactory.CreateDbContext();
+        var unit = new ModbusUnit
+        {
+            ServiceId = Id,
+            UnitId = _newUnitId,
+            Description = _newUnitDesc
+        };
+        db.ModbusUnits.Add(unit);
+        await db.SaveChangesAsync();
+
+        _newUnitId = 1;
+        _newUnitDesc = null;
+        await ReloadAsync();
+    }
+
+    private async Task DeleteUnitAsync(ModbusUnit u)
+    {
+        using var db = DbFactory.CreateDbContext();
+        var unit = await db.ModbusUnits.FirstOrDefaultAsync(x => x.Id == u.Id);
+        if (unit != null)
+        {
+            db.ModbusUnits.Remove(unit);
+            await db.SaveChangesAsync();
+        }
+        await ReloadAsync();
+    }
+
+    private async Task AddDataPointAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newDpName)) return;
+
+        if (_service.Role == ModbusRole.Server && string.IsNullOrWhiteSpace(_selectedUnitId))
+            return;
+
+        using var db = DbFactory.CreateDbContext();
+        var dp = new ModbusDataPoint
+        {
+            ServiceId = Id,
+            ModbusUnitId = string.IsNullOrWhiteSpace(_selectedUnitId) ? (Guid?)null : Guid.Parse(_selectedUnitId),
+            Name = _newDpName,
+            RegisterType = _newDpRegisterType,
+            Address = _newDpAddress,
+            Length = 1,
+            DataType = _newDpDataType,
+            Scale = 1,
+            Offset = 0
+        };
+
+        db.ModbusDataPoints.Add(dp);
+        await db.SaveChangesAsync();
+
+        _newDpName = null;
+        _newDpAddress = 0;
+        await ReloadAsync();
+    }
+
+    private async Task DeleteDataPointAsync(ModbusDataPoint dp)
+    {
+        using var db = DbFactory.CreateDbContext();
+        var d = await db.ModbusDataPoints.FirstOrDefaultAsync(x => x.Id == dp.Id);
+        if (d != null)
+        {
+            db.ModbusDataPoints.Remove(d);
+            await db.SaveChangesAsync();
+        }
+        await ReloadAsync();
+    }
+}
