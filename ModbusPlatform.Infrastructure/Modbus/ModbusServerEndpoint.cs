@@ -183,7 +183,24 @@ namespace ModbusPlatform.Infrastructure.Modbus
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ModbusServer] write failed: {ex.Message}");
+                Console.WriteLine($"[ModbusServer] write register failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        public bool TryWriteCoil(byte unitId, ushort address, bool value)
+        {
+            if (!_stores.TryGetValue(unitId, out var store))
+                return false;
+
+            try
+            {
+                store.CoilDiscretes.WritePoints(address, new[] { value });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ModbusServer] write coil failed: {ex.Message}");
                 return false;
             }
         }

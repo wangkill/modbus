@@ -49,7 +49,6 @@ namespace ModbusPlatform.Infrastructure.Modbus
                     if (service.TransportType != ModbusTransportType.Tcp)
                         throw new NotSupportedException("Server currently only supports TCP transport.");
 
-                    // 去掉 Unit 管理后：直接使用 Service.UnitId 作为默认站号，Service.DataPoints 作为寄存器数据源
                     var defaultUnit = new ModbusUnit
                     {
                         UnitId = service.UnitId,
@@ -119,6 +118,17 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 return false;
 
             return server.TryWriteHoldingRegister(unitId, address, value);
+        }
+
+        public bool TryWriteServerCoil(Guid serviceId, byte unitId, ushort address, bool value)
+        {
+            if (!_running.TryGetValue(serviceId, out var endpoint))
+                return false;
+
+            if (!(endpoint is ModbusServerEndpoint server))
+                return false;
+
+            return server.TryWriteCoil(unitId, address, value);
         }
     }
 }

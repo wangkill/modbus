@@ -13,6 +13,7 @@
 @inject IModbusRuntimeManager RuntimeManager
 @inject ITagValueStore TagStore
 @inject NavigationManager Nav
+@implements IDisposable
 
 <PageTitle>@(_service?.Name ?? "服务详情")</PageTitle>
 
@@ -123,7 +124,7 @@
                         <th>数据类型</th>
                         <th style="width: 100px;">当前值</th>
                         <th style="width: 90px;">状态</th>
-                        <th style="width: 220px;">操作</th>
+                        <th style="width: 240px;">操作</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -161,14 +162,25 @@
                                 </td>
                                 <td>
                                     <div class="ref-actions">
-                                        @if (_service.Role == ModbusRole.Server
-                                             && dp.RegisterType == ModbusRegisterType.HoldingRegister
-                                             && (dp.DataType == ModbusDataType.UInt16 || dp.DataType == ModbusDataType.Int16))
+                                        @if (CanWrite(dp))
                                         {
                                             <div class="ref-inline-write">
-                                                <input type="number"
-                                                       value="@GetWriteInput(dp.Id)"
-                                                       @onchange="e => SetWriteInput(dp.Id, e.Value?.ToString())" />
+                                                @if (dp.DataType == ModbusDataType.Bool)
+                                                {
+                                                    <select class="form-select form-select-sm"
+                                                            style="width: 76px; height: 28px; padding: 2px 6px; font-size: 12px;"
+                                                            value="@GetWriteInput(dp.Id)"
+                                                            @onchange="e => SetWriteInput(dp.Id, e.Value?.ToString())">
+                                                        <option value="0">0 (False)</option>
+                                                        <option value="1">1 (True)</option>
+                                                    </select>
+                                                }
+                                                else
+                                                {
+                                                    <input type="number"
+                                                           value="@GetWriteInput(dp.Id)"
+                                                           @onchange="e => SetWriteInput(dp.Id, e.Value?.ToString())" />
+                                                }
                                                 <button class="ref-btn ref-btn-primary"
                                                         style="height: 28px; padding: 0 8px; font-size: 12px;"
                                                         @onclick="() => WriteAsync(dp)">
@@ -281,10 +293,16 @@
     private ModbusDataType _newDpDataType = ModbusDataType.UInt16;
 
     private readonly Dictionary<Guid, string> _writeInputs = new Dictionary<Guid, string>();
+    private System.Threading.Timer _timer;
 
     protected override async Task OnInitializedAsync()
     {
         await ReloadAsync();
+
+        _timer = new System.Threading.Timer(_ => InvokeAsync(() =>
+        {
+            StateHasChanged();
+        }), null, 1000, 1000);
     }
 
     private async Task ReloadAsync()
@@ -333,6 +351,22 @@
         ApplyFilter();
     }
 
+    private bool CanWrite(ModbusDataPoint dp)
+    {
+        if (_service == null || _service.Role != ModbusRole.Server || dp.ReadOnly)
+            return false;
+
+        if (dp.RegisterType != ModbusRegisterType.HoldingRegister && dp.RegisterType != ModbusRegisterType.Coil)
+            return false;
+
+        if (dp.RegisterType == ModbusRegisterType.Coil)
+            return dp.DataType == ModbusDataType.Bool;
+
+        return dp.DataType == ModbusDataType.UInt16
+            || dp.DataType == ModbusDataType.Int16
+            || dp.DataType == ModbusDataType.Bool;
+    }
+
     private void ApplyFilter()
     {
         if (_service?.DataPoints == null)
@@ -373,7 +407,11 @@
     private string GetCurrentValue(ModbusDataPoint dp)
     {
         if (TagStore.TryGet(dp.Id, out var v) && v != null)
+        {
+            if (v is bool b)
+                return b ? "1 (True)" : "0 (False)";
             return v.ToString();
+        }
         return "(未采集)";
     }
 
@@ -394,20 +432,44 @@
 
     private async Task WriteAsync(ModbusDataPoint dp)
     {
-        if (!ushort.TryParse(GetWriteInput(dp.Id), out var value))
-            return;
+        var raw = GetWriteInput(dp.Id);
 
-        var ok = RuntimeManager.TryWriteServerHoldingRegister(Id, _service.UnitId, dp.Address, value);
-        if (ok)
+        if (dp.DataType == ModbusDataType.Bool)
         {
-            if (dp.DataType == ModbusDataType.UInt16)
-                TagStore.Set(dp.Id, (double)value * dp.Scale + dp.Offset);
-            else if (dp.DataType == ModbusDataType.Int16)
-                TagStore.Set(dp.Id, (double)unchecked((short)value) * dp.Scale + dp.Offset);
+            bool boolVal = raw == "1" || string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
+
+            bool ok;
+            if (dp.RegisterType == ModbusRegisterType.Coil)
+            {
+                ok = RuntimeManager.TryWriteServerCoil(Id, _service.UnitId, dp.Address, boolVal);
+            }
+            else
+            {
+                ok = RuntimeManager.TryWriteServerHoldingRegister(Id, _service.UnitId, dp.Address, boolVal ? (ushort)1 : (ushort)0);
+            }
+
+            if (ok)
+                TagStore.Set(dp.Id, boolVal);
+            else
+                System.Console.WriteLine("[ServiceDetail] Bool 写入失败（服务未运行）");
         }
         else
         {
-            System.Console.WriteLine("[ServiceDetail] 写入失败（服务未运行）");
+            if (!ushort.TryParse(raw, out var value))
+                return;
+
+            var ok = RuntimeManager.TryWriteServerHoldingRegister(Id, _service.UnitId, dp.Address, value);
+            if (ok)
+            {
+                if (dp.DataType == ModbusDataType.UInt16)
+                    TagStore.Set(dp.Id, (double)value * dp.Scale + dp.Offset);
+                else if (dp.DataType == ModbusDataType.Int16)
+                    TagStore.Set(dp.Id, (double)unchecked((short)value) * dp.Scale + dp.Offset);
+            }
+            else
+            {
+                System.Console.WriteLine("[ServiceDetail] 写入失败（服务未运行）");
+            }
         }
 
         await Task.CompletedTask;
@@ -442,23 +504,33 @@
             category = string.IsNullOrWhiteSpace(_newDpCategory) ? "未分类" : _newDpCategory.Trim();
         }
 
-        using var db = DbFactory.CreateDbContext();
-        var dp = new ModbusDataPoint
+        using (var db = DbFactory.CreateDbContext())
         {
-            ServiceId = Id,
-            ModbusUnitId = null,
-            Name = _newDpName.Trim(),
-            Category = category,
-            RegisterType = _newDpRegisterType,
-            Address = _newDpAddress,
-            Length = 1,
-            DataType = _newDpDataType,
-            Scale = 1,
-            Offset = 0
-        };
+            var dp = new ModbusDataPoint
+            {
+                ServiceId = Id,
+                ModbusUnitId = null,
+                Name = _newDpName.Trim(),
+                Category = category,
+                RegisterType = _newDpRegisterType,
+                Address = _newDpAddress,
+                Length = 1,
+                DataType = _newDpDataType,
+                Scale = 1,
+                Offset = 0
+            };
 
-        db.ModbusDataPoints.Add(dp);
-        await db.SaveChangesAsync();
+            db.ModbusDataPoints.Add(dp);
+            await db.SaveChangesAsync();
+        }
+
+        // 如果服务正在运行，重启以重新初始化从站寄存器区
+        if (RuntimeManager.IsRunning(Id))
+        {
+            await RuntimeManager.StopAsync(Id);
+            await Task.Delay(200);
+            await RuntimeManager.StartAsync(Id);
+        }
 
         _newDpName = null;
         _newDpAddress = 0;
@@ -470,13 +542,28 @@
 
     private async Task DeleteDataPointAsync(ModbusDataPoint dp)
     {
-        using var db = DbFactory.CreateDbContext();
-        var d = await db.ModbusDataPoints.FirstOrDefaultAsync(x => x.Id == dp.Id);
-        if (d != null)
+        using (var db = DbFactory.CreateDbContext())
         {
-            db.ModbusDataPoints.Remove(d);
-            await db.SaveChangesAsync();
+            var d = await db.ModbusDataPoints.FirstOrDefaultAsync(x => x.Id == dp.Id);
+            if (d != null)
+            {
+                db.ModbusDataPoints.Remove(d);
+                await db.SaveChangesAsync();
+            }
         }
+
+        if (RuntimeManager.IsRunning(Id))
+        {
+            await RuntimeManager.StopAsync(Id);
+            await Task.Delay(200);
+            await RuntimeManager.StartAsync(Id);
+        }
+
         await ReloadAsync();
+    }
+
+    public void Dispose()
+    {
+        _timer?.Dispose();
     }
 }

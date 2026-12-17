@@ -12,6 +12,9 @@ namespace ModbusPlatform.Infrastructure.Modbus
 
             switch (dp.DataType)
             {
+                case ModbusDataType.Bool:
+                    return registers[0] != 0;
+
                 case ModbusDataType.UInt16:
                     return ApplyScale(ReadUInt16(registers[0], dp.ByteOrder), dp);
 
