@@ -74,6 +74,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             var service = new ModbusService
             {
                 Name = "Demo-Server-TCP",
+                Category = "模拟服务",
                 Description = "Auto-created demo Modbus TCP server",
                 Role = ModbusRole.Server,
                 TransportType = ModbusTransportType.Tcp,
@@ -86,6 +87,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             var serverPoint = new ModbusDataPoint
             {
                 Name = "HR-100",
+                Category = "状态数据",
                 RegisterType = ModbusRegisterType.HoldingRegister,
                 Address = 100,
                 Length = 1,
@@ -103,6 +105,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             var master = new ModbusService
             {
                 Name = "Demo-Master-TCP",
+                Category = "模拟服务",
                 Description = "Auto-created demo Modbus TCP master",
                 Role = ModbusRole.Master,
                 TransportType = ModbusTransportType.Tcp,
@@ -116,6 +119,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             var masterPoint = new ModbusDataPoint
             {
                 Name = "Master-HR-100",
+                Category = "状态数据",
                 RegisterType = ModbusRegisterType.HoldingRegister,
                 Address = 100,
                 Length = 1,
@@ -135,3 +139,4 @@ namespace ModbusPlatform.Infrastructure.Persistence
         }
     }
 }
+

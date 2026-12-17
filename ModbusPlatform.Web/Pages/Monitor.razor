@@ -29,6 +29,13 @@
             </h5>
         </div>
         <div class="ref-toolbar-right">
+            <select class="ref-select" @bind="_selectedCategory">
+                <option value="">全部分类</option>
+                @foreach (var cat in _categories)
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </select>
             <input class="ref-search-input" placeholder="输入服务名或点位查询..." @bind="_keyword" @bind:event="oninput" />
             <button class="ref-btn" @onclick="ReloadMetaAsync">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -46,6 +53,7 @@
                 <tr>
                     <th style="width: 70px;">序号</th>
                     <th>服务名称</th>
+                    <th>数据分类</th>
                     <th>角色</th>
                     <th>数据点</th>
                     <th style="width: 90px;">地址</th>
@@ -58,7 +66,7 @@
             <tbody>
                 @if (!_filtered.Any())
                 {
-                    <tr><td colspan="9" class="text-muted" style="padding: 32px;">暂无数据点</td></tr>
+                    <tr><td colspan="10" class="text-muted" style="padding: 32px;">暂无数据点</td></tr>
                 }
                 else
                 {
@@ -69,6 +77,9 @@
                         <tr>
                             <td>@idx</td>
                             <td style="font-weight: 500;">@item.ServiceName</td>
+                            <td>
+                                <span class="ref-tag ref-tag-default">@(string.IsNullOrWhiteSpace(item.Category) ? "未分类" : item.Category)</span>
+                            </td>
                             <td>@item.Role</td>
                             <td>@item.DataPointName</td>
                             <td>@item.Address</td>
@@ -96,6 +107,8 @@
 @code {
     private List<MonitorItem> _items = new();
     private List<MonitorItem> _filtered = new();
+    private List<string> _categories = new();
+    private string _selectedCategory = "";
     private string _keyword = "";
     private System.Threading.Timer _timer;
 
@@ -123,6 +136,9 @@
         {
             ServiceId = s.Id,
             ServiceName = s.Name,
+            Category = string.IsNullOrWhiteSpace(dp.Category)
+                ? (string.IsNullOrWhiteSpace(s.Category) ? "未分类" : s.Category)
+                : dp.Category,
             Role = s.Role,
             DataPointId = dp.Id,
             DataPointName = dp.Name,
@@ -131,8 +147,13 @@
             IsRunning = RuntimeManager.IsRunning(s.Id)
         })).ToList();
 
+        _categories = _items
+            .Select(i => i.Category)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToList();
+
         RefreshValues();
-        ApplySearch();
     }
 
     private void RefreshValues()
@@ -146,21 +167,29 @@
             }
             item.IsRunning = RuntimeManager.IsRunning(item.ServiceId);
         }
-        ApplySearch();
+        ApplyFilter();
     }
 
-    private void ApplySearch()
+    private void ApplyFilter()
     {
-        if (string.IsNullOrWhiteSpace(_keyword))
-            _filtered = _items.ToList();
-        else
+        IEnumerable<MonitorItem> q = _items;
+
+        if (!string.IsNullOrWhiteSpace(_selectedCategory))
+        {
+            q = q.Where(x => x.Category.Equals(_selectedCategory, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(_keyword))
         {
             var kw = _keyword.Trim();
-            _filtered = _items.Where(x =>
+            q = q.Where(x =>
                 (x.ServiceName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (x.DataPointName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
-            ).ToList();
+                (x.DataPointName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (x.Category?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
+            );
         }
+
+        _filtered = q.ToList();
     }
 
     public void Dispose()
@@ -172,6 +201,7 @@
     {
         public Guid ServiceId { get; set; }
         public string ServiceName { get; set; }
+        public string Category { get; set; }
         public ModbusRole Role { get; set; }
         public Guid DataPointId { get; set; }
         public string DataPointName { get; set; }

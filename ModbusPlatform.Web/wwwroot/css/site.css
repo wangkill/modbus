@@ -446,3 +446,19 @@
     height: 14px !important;
     display: block;
 }
+
+.ref-select {
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid #d9d9d9;
+    border-radius: 6px;
+    font-size: 13px;
+    outline: none;
+    background: #fff;
+    color: #333;
+    min-width: 130px;
+}
+.ref-select:focus {
+    border-color: #1677ff;
+    box-shadow: 0 0 0 2px rgba(22, 119, 255, 0.12);
+}

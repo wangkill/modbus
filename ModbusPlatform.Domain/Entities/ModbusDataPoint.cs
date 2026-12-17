@@ -10,6 +10,7 @@ namespace ModbusPlatform.Domain.Entities
         public Guid? ModbusUnitId { get; set; }
 
         public string Name { get; set; }
+        public string Category { get; set; } = "默认分类";
         public string Description { get; set; }
 
         public ModbusRegisterType RegisterType { get; set; }

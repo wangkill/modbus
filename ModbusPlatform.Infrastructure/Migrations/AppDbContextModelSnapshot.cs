@@ -118,6 +118,10 @@ namespace ModbusPlatform.Infrastructure.Migrations
                     b.Property<int>("ByteOrder")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("DataType")
                         .HasColumnType("INTEGER");
 
@@ -168,6 +172,10 @@ namespace ModbusPlatform.Infrastructure.Migrations
 
                     b.Property<int?>("BaudRate")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");

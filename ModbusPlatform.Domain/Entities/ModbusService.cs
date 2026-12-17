@@ -8,6 +8,7 @@ namespace ModbusPlatform.Domain.Entities
     {
         public Guid Id { get; set; } = Guid.NewGuid();
         public string Name { get; set; }
+        public string Category { get; set; } = "默认分类";
         public string Description { get; set; }
 
         public ModbusRole Role { get; set; }

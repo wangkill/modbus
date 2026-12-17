@@ -33,6 +33,13 @@
             </h5>
         </div>
         <div class="ref-toolbar-right">
+            <select class="ref-select" @bind="_selectedCategory">
+                <option value="">全部分类</option>
+                @foreach (var cat in _categories)
+                {
+                    <option value="@cat">@cat</option>
+                }
+            </select>
             <input class="ref-search-input" placeholder="输入名称或端点查询..." @bind="_keyword" @bind:event="oninput" />
             <button class="ref-btn" @onclick="ApplySearch">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -56,6 +63,7 @@
                 <tr>
                     <th style="width: 70px;">序号</th>
                     <th>名称</th>
+                    <th>数据分类</th>
                     <th>角色</th>
                     <th>协议/传输</th>
                     <th>端点地址</th>
@@ -67,7 +75,7 @@
             <tbody>
                 @if (_filtered == null || !_filtered.Any())
                 {
-                    <tr><td colspan="8" class="text-muted" style="padding: 32px;">暂无数据</td></tr>
+                    <tr><td colspan="9" class="text-muted" style="padding: 32px;">暂无数据</td></tr>
                 }
                 else
                 {
@@ -79,6 +87,9 @@
                         <tr>
                             <td>@index</td>
                             <td style="font-weight: 500;">@s.Name</td>
+                            <td>
+                                <span class="ref-tag ref-tag-default">@(string.IsNullOrWhiteSpace(s.Category) ? "未分类" : s.Category)</span>
+                            </td>
                             <td>@s.Role</td>
                             <td>Modbus @s.TransportType</td>
                             <td>@FormatEndpoint(s)</td>
@@ -149,6 +160,8 @@
 @code {
     private List<ModbusService> _services = new();
     private List<ModbusService> _filtered = new();
+    private List<string> _categories = new();
+    private string _selectedCategory = "";
     private string _keyword = "";
 
     protected override async Task OnInitializedAsync()
@@ -160,24 +173,41 @@
     {
         using var db = DbFactory.CreateDbContext();
         _services = await db.ModbusServices.OrderBy(s => s.Name).ToListAsync();
+
+        _categories = _services
+            .Select(s => string.IsNullOrWhiteSpace(s.Category) ? "未分类" : s.Category)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToList();
+
         ApplySearch();
     }
 
     private void ApplySearch()
     {
-        if (string.IsNullOrWhiteSpace(_keyword))
+        IEnumerable<ModbusService> q = _services;
+
+        if (!string.IsNullOrWhiteSpace(_selectedCategory))
         {
-            _filtered = _services.ToList();
+            q = q.Where(s =>
+            {
+                var cat = string.IsNullOrWhiteSpace(s.Category) ? "未分类" : s.Category;
+                return cat.Equals(_selectedCategory, StringComparison.OrdinalIgnoreCase);
+            });
         }
-        else
+
+        if (!string.IsNullOrWhiteSpace(_keyword))
         {
             var kw = _keyword.Trim();
-            _filtered = _services.Where(s =>
+            q = q.Where(s =>
                 (s.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (s.Description?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (s.Category?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (FormatEndpoint(s).Contains(kw, StringComparison.OrdinalIgnoreCase))
-            ).ToList();
+            );
         }
+
+        _filtered = q.ToList();
     }
 
     private string FormatEndpoint(ModbusService s)

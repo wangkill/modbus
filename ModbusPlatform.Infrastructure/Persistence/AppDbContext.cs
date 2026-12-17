@@ -25,6 +25,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             {
                 e.HasKey(x => x.Id);
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Category).HasMaxLength(100);
                 e.Property(x => x.Description).HasMaxLength(1000);
                 e.Property(x => x.Host).HasMaxLength(200);
                 e.Property(x => x.SerialPortName).HasMaxLength(50);
@@ -46,6 +47,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             {
                 e.HasKey(x => x.Id);
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
+                e.Property(x => x.Category).HasMaxLength(100);
                 e.Property(x => x.Description).HasMaxLength(1000);
                 e.HasOne(x => x.Service)
                     .WithMany(s => s.DataPoints)
@@ -102,3 +104,4 @@ namespace ModbusPlatform.Infrastructure.Persistence
         }
     }
 }
+

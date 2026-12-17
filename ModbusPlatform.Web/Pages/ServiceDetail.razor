@@ -34,6 +34,9 @@
                 <span class="ref-tag @(_running ? "ref-tag-info" : "ref-tag-default")">
                     @(_running ? "正常" : "已停止")
                 </span>
+                <span class="ref-tag ref-tag-default">
+                    @(string.IsNullOrWhiteSpace(_service.Category) ? "未分类" : _service.Category)
+                </span>
             }
         </div>
 
@@ -85,6 +88,7 @@
     {
         <div class="ref-info-grid">
             <div><span class="label">角色：</span><span class="value">@_service.Role</span></div>
+            <div><span class="label">数据分类：</span><span class="value">@(string.IsNullOrWhiteSpace(_service.Category) ? "未分类" : _service.Category)</span></div>
             <div><span class="label">传输方式：</span><span class="value">Modbus @_service.TransportType</span></div>
             <div><span class="label">站号(UnitId)：</span><span class="value">@_service.UnitId</span></div>
             <div><span class="label">端点：</span><span class="value">@FormatEndpoint(_service)</span></div>
@@ -94,6 +98,17 @@
             <div class="ref-toolbar-left">
                 <h6 class="mb-0 fw-semibold" style="font-size: 14px;">数据点列表</h6>
             </div>
+            <div class="ref-toolbar-right">
+                <select class="ref-select" @bind="_selectedCategory">
+                    <option value="">全部分类</option>
+                    @foreach (var cat in _categories)
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                </select>
+                <input class="ref-search-input" placeholder="搜索点位名称..." @bind="_keyword" @bind:event="oninput" />
+                <button class="ref-btn" @onclick="ApplyFilter">查询</button>
+            </div>
         </div>
 
         <div class="ref-table-wrap">
@@ -102,6 +117,7 @@
                     <tr>
                         <th style="width: 70px;">序号</th>
                         <th>名称</th>
+                        <th>数据分类</th>
                         <th>寄存器类型</th>
                         <th style="width: 90px;">地址</th>
                         <th>数据类型</th>
@@ -111,21 +127,24 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (_service.DataPoints == null || !_service.DataPoints.Any())
+                    @if (_filteredPoints == null || !_filteredPoints.Any())
                     {
                         <tr>
-                            <td colspan="8" class="text-muted" style="padding: 28px;">暂无数据点，请在下方添加</td>
+                            <td colspan="9" class="text-muted" style="padding: 28px;">暂无数据点，请在下方添加</td>
                         </tr>
                     }
                     else
                     {
                         var idx = 0;
-                        foreach (var dp in _service.DataPoints.OrderBy(d => d.Address))
+                        foreach (var dp in _filteredPoints)
                         {
                             idx++;
                             <tr>
                                 <td>@idx</td>
                                 <td style="font-weight: 500;">@dp.Name</td>
+                                <td>
+                                    <span class="ref-tag ref-tag-default">@(string.IsNullOrWhiteSpace(dp.Category) ? "未分类" : dp.Category)</span>
+                                </td>
                                 <td>@dp.RegisterType</td>
                                 <td>@dp.Address</td>
                                 <td>@dp.DataType</td>
@@ -187,8 +206,18 @@
                 添加数据点
             </div>
             <div class="row g-2 align-items-center">
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <input class="form-control form-control-sm" placeholder="名称，如 HR-101" @bind="_newDpName" />
+                </div>
+                <div class="col-md-2">
+                    <input class="form-control form-control-sm" list="dpCategories" placeholder="数据分类" @bind="_newDpCategory" />
+                    <datalist id="dpCategories">
+                        <option value="状态数据"></option>
+                        <option value="心跳数据"></option>
+                        <option value="模拟量"></option>
+                        <option value="控制量"></option>
+                        <option value="默认分类"></option>
+                    </datalist>
                 </div>
                 <div class="col-md-2">
                     <select class="form-select form-select-sm" @bind="_newDpRegisterType">
@@ -209,7 +238,7 @@
                         }
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <button class="ref-btn ref-btn-primary w-100" @onclick="AddDataPointAsync">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                             <line x1="12" y1="5" x2="12" y2="19"/>
@@ -229,7 +258,13 @@
     private ModbusService _service;
     private bool _running;
 
+    private List<ModbusDataPoint> _filteredPoints = new();
+    private List<string> _categories = new();
+    private string _selectedCategory = "";
+    private string _keyword = "";
+
     private string _newDpName;
+    private string _newDpCategory = "默认分类";
     private ModbusRegisterType _newDpRegisterType = ModbusRegisterType.HoldingRegister;
     private ushort _newDpAddress;
     private ModbusDataType _newDpDataType = ModbusDataType.UInt16;
@@ -250,6 +285,47 @@
             .FirstOrDefaultAsync(s => s.Id == Id);
 
         _running = RuntimeManager.IsRunning(Id);
+
+        if (_service?.DataPoints != null)
+        {
+            _categories = _service.DataPoints
+                .Select(d => string.IsNullOrWhiteSpace(d.Category) ? "未分类" : d.Category)
+                .Distinct()
+                .OrderBy(x => x)
+                .ToList();
+        }
+
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        if (_service?.DataPoints == null)
+        {
+            _filteredPoints = new List<ModbusDataPoint>();
+            return;
+        }
+
+        IEnumerable<ModbusDataPoint> q = _service.DataPoints;
+
+        if (!string.IsNullOrWhiteSpace(_selectedCategory))
+        {
+            q = q.Where(d =>
+            {
+                var cat = string.IsNullOrWhiteSpace(d.Category) ? "未分类" : d.Category;
+                return cat.Equals(_selectedCategory, StringComparison.OrdinalIgnoreCase);
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(_keyword))
+        {
+            var kw = _keyword.Trim();
+            q = q.Where(d =>
+                (d.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (d.Category?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        _filteredPoints = q.OrderBy(d => d.Address).ToList();
     }
 
     private string FormatEndpoint(ModbusService s)
@@ -327,6 +403,7 @@
             ServiceId = Id,
             ModbusUnitId = null,
             Name = _newDpName,
+            Category = string.IsNullOrWhiteSpace(_newDpCategory) ? "默认分类" : _newDpCategory.Trim(),
             RegisterType = _newDpRegisterType,
             Address = _newDpAddress,
             Length = 1,

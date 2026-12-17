@@ -29,9 +29,20 @@
     else
     {
         <div class="row g-3" style="max-width: 720px;">
-            <div class="col-12">
+            <div class="col-md-6">
                 <label class="form-label">名称</label>
                 <input class="form-control" @bind="_service.Name" />
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">数据分类</label>
+                <input class="form-control" list="serviceCategories" placeholder="如：模拟服务 / 采集设备 / 电表" @bind="_service.Category" />
+                <datalist id="serviceCategories">
+                    <option value="模拟服务"></option>
+                    <option value="采集设备"></option>
+                    <option value="电表"></option>
+                    <option value="PLC"></option>
+                    <option value="传感器"></option>
+                </datalist>
             </div>
             <div class="col-12">
                 <label class="form-label">描述</label>
@@ -143,12 +154,15 @@
                 Nav.NavigateTo("/services");
                 return;
             }
+            if (string.IsNullOrWhiteSpace(_service.Category))
+                _service.Category = "默认分类";
         }
         else
         {
             _service = new ModbusService
             {
                 Name = "New Service",
+                Category = "默认分类",
                 Role = ModbusRole.Master,
                 TransportType = ModbusTransportType.Tcp,
                 Host = "127.0.0.1",
@@ -162,6 +176,9 @@
 
     private async Task SaveAsync()
     {
+        if (string.IsNullOrWhiteSpace(_service.Category))
+            _service.Category = "默认分类";
+
         using var db = DbFactory.CreateDbContext();
         _service.UpdatedAt = DateTime.UtcNow;
 
