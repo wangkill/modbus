@@ -210,14 +210,13 @@
                     <input class="form-control form-control-sm" placeholder="名称，如 HR-101" @bind="_newDpName" />
                 </div>
                 <div class="col-md-2">
-                    <input class="form-control form-control-sm" list="dpCategories" placeholder="数据分类" @bind="_newDpCategory" />
-                    <datalist id="dpCategories">
-                        <option value="状态数据"></option>
-                        <option value="心跳数据"></option>
-                        <option value="模拟量"></option>
-                        <option value="控制量"></option>
-                        <option value="默认分类"></option>
-                    </datalist>
+                    <select class="form-select form-select-sm" @bind="_newDpCategory">
+                        @foreach (var cat in _categories)
+                        {
+                            <option value="@cat">@cat</option>
+                        }
+                        <option value="__NEW__">+ 新建分类...</option>
+                    </select>
                 </div>
                 <div class="col-md-2">
                     <select class="form-select form-select-sm" @bind="_newDpRegisterType">
@@ -248,6 +247,17 @@
                     </button>
                 </div>
             </div>
+
+            @if (_newDpCategory == "__NEW__")
+            {
+                <div class="row g-2 mt-2">
+                    <div class="col-md-4">
+                        <input class="form-control form-control-sm"
+                               placeholder="输入新分类名称，例如：上舱"
+                               @bind="_customCategory" />
+                    </div>
+                </div>
+            }
         </div>
     }
 </div>
@@ -264,7 +274,8 @@
     private string _keyword = "";
 
     private string _newDpName;
-    private string _newDpCategory = "默认分类";
+    private string _newDpCategory = "";
+    private string _customCategory;
     private ModbusRegisterType _newDpRegisterType = ModbusRegisterType.HoldingRegister;
     private ushort _newDpAddress;
     private ModbusDataType _newDpDataType = ModbusDataType.UInt16;
@@ -286,13 +297,37 @@
 
         _running = RuntimeManager.IsRunning(Id);
 
-        if (_service?.DataPoints != null)
+        var cats = new List<string>();
+        if (_service != null)
         {
-            _categories = _service.DataPoints
-                .Select(d => string.IsNullOrWhiteSpace(d.Category) ? "未分类" : d.Category)
-                .Distinct()
-                .OrderBy(x => x)
-                .ToList();
+            if (!string.IsNullOrWhiteSpace(_service.Category) && _service.Category != "未分类")
+                cats.Add(_service.Category);
+
+            if (_service.DataPoints != null)
+            {
+                cats.AddRange(_service.DataPoints.Select(d =>
+                    string.IsNullOrWhiteSpace(d.Category) ? "未分类" : d.Category));
+            }
+        }
+
+        if (!cats.Contains("未分类"))
+            cats.Add("未分类");
+
+        _categories = cats.Distinct().OrderBy(x => x == "未分类" ? "ZZZ" : x).ToList();
+
+        if (string.IsNullOrWhiteSpace(_selectedCategory) || !_categories.Contains(_selectedCategory))
+            _selectedCategory = "";
+
+        if (string.IsNullOrWhiteSpace(_newDpCategory) || _newDpCategory == "__NEW__")
+        {
+            if (!string.IsNullOrWhiteSpace(_selectedCategory))
+                _newDpCategory = _selectedCategory;
+            else
+                _newDpCategory = _categories.FirstOrDefault() ?? "未分类";
+        }
+        else if (!_categories.Contains(_newDpCategory))
+        {
+            _newDpCategory = _categories.FirstOrDefault() ?? "未分类";
         }
 
         ApplyFilter();
@@ -397,13 +432,23 @@
     {
         if (string.IsNullOrWhiteSpace(_newDpName)) return;
 
+        string category;
+        if (_newDpCategory == "__NEW__")
+        {
+            category = string.IsNullOrWhiteSpace(_customCategory) ? "未分类" : _customCategory.Trim();
+        }
+        else
+        {
+            category = string.IsNullOrWhiteSpace(_newDpCategory) ? "未分类" : _newDpCategory.Trim();
+        }
+
         using var db = DbFactory.CreateDbContext();
         var dp = new ModbusDataPoint
         {
             ServiceId = Id,
             ModbusUnitId = null,
-            Name = _newDpName,
-            Category = string.IsNullOrWhiteSpace(_newDpCategory) ? "默认分类" : _newDpCategory.Trim(),
+            Name = _newDpName.Trim(),
+            Category = category,
             RegisterType = _newDpRegisterType,
             Address = _newDpAddress,
             Length = 1,
@@ -417,7 +462,10 @@
 
         _newDpName = null;
         _newDpAddress = 0;
+        _customCategory = null;
+
         await ReloadAsync();
+        _newDpCategory = _categories.Contains(category) ? category : (_categories.FirstOrDefault() ?? "未分类");
     }
 
     private async Task DeleteDataPointAsync(ModbusDataPoint dp)
