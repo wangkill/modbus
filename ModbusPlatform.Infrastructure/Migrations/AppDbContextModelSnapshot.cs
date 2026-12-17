@@ -115,6 +115,9 @@ namespace ModbusPlatform.Infrastructure.Migrations
                     b.Property<ushort>("Address")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("BitOffset")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("ByteOrder")
                         .HasColumnType("INTEGER");
 
@@ -149,10 +152,18 @@ namespace ModbusPlatform.Infrastructure.Migrations
                     b.Property<int>("RegisterType")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<double>("Scale")
                         .HasColumnType("REAL");
 
                     b.Property<Guid>("ServiceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UnitName")
+                        .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

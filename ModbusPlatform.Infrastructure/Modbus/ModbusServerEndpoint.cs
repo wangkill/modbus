@@ -67,7 +67,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
             _listenTask = _network.ListenAsync(_cts.Token);
             _syncTask = Task.Run(() => SyncLoopAsync(_cts.Token));
 
-            Console.WriteLine($"[ModbusServer] Started '{_service.Name}' on {ip}:{port}, unitIds=[{string.Join(",", _units.Select(u => u.UnitId))}]");
+            System.Console.WriteLine($"[ModbusServer] Started '{_service.Name}' on {ip}:{port}, unitIds=[{string.Join(",", _units.Select(u => u.UnitId))}]");
         }
 
         private void InitializeDataStore(DefaultSlaveDataStore store, IEnumerable<ModbusDataPoint> dataPoints)
@@ -95,7 +95,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[ModbusServer] init point '{dp.Name}' failed: {ex.Message}");
+                    System.Console.WriteLine($"[ModbusServer] init point '{dp.Name}' failed: {ex.Message}");
                 }
             }
         }
@@ -120,7 +120,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[ModbusServer] sync loop error: {ex.Message}");
+                    System.Console.WriteLine($"[ModbusServer] sync loop error: {ex.Message}");
                 }
 
                 try
@@ -155,18 +155,18 @@ namespace ModbusPlatform.Infrastructure.Modbus
                     case ModbusRegisterType.Coil:
                     {
                         var coils = store.CoilDiscretes.ReadPoints(dp.Address, len);
-                        return coils != null && coils.Length > 0 ? coils[0] : (object)null;
+                        return coils != null && coils.Length > 0 ? (object)coils[0] : null;
                     }
                     case ModbusRegisterType.DiscreteInput:
                     {
                         var inputs = store.CoilInputs.ReadPoints(dp.Address, len);
-                        return inputs != null && inputs.Length > 0 ? inputs[0] : (object)null;
+                        return inputs != null && inputs.Length > 0 ? (object)inputs[0] : null;
                     }
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ModbusServer] read point '{dp.Name}' failed: {ex.Message}");
+                System.Console.WriteLine($"[ModbusServer] read point '{dp.Name}' failed: {ex.Message}");
             }
             return null;
         }
@@ -183,7 +183,35 @@ namespace ModbusPlatform.Infrastructure.Modbus
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ModbusServer] write register failed: {ex.Message}");
+                System.Console.WriteLine($"[ModbusServer] write register failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        public bool TryWriteHoldingBit(byte unitId, ushort address, int bitOffset, bool value)
+        {
+            if (!_stores.TryGetValue(unitId, out var store))
+                return false;
+
+            if (bitOffset < 0 || bitOffset > 15)
+                bitOffset = 0;
+
+            try
+            {
+                var regs = store.HoldingRegisters.ReadPoints(address, 1);
+                ushort current = regs != null && regs.Length > 0 ? regs[0] : (ushort)0;
+
+                if (value)
+                    current |= (ushort)(1 << bitOffset);
+                else
+                    current &= (ushort)~(1 << bitOffset);
+
+                store.HoldingRegisters.WritePoints(address, new[] { current });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                System.Console.WriteLine($"[ModbusServer] write holding bit failed: {ex.Message}");
                 return false;
             }
         }
@@ -200,7 +228,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ModbusServer] write coil failed: {ex.Message}");
+                System.Console.WriteLine($"[ModbusServer] write coil failed: {ex.Message}");
                 return false;
             }
         }

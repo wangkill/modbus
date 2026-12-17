@@ -13,6 +13,7 @@ namespace ModbusPlatform.Application.Interfaces
         IReadOnlyCollection<Guid> RunningServices { get; }
 
         bool TryWriteServerHoldingRegister(Guid serviceId, byte unitId, ushort address, ushort value);
+        bool TryWriteServerHoldingBit(Guid serviceId, byte unitId, ushort address, int bitOffset, bool value);
         bool TryWriteServerCoil(Guid serviceId, byte unitId, ushort address, bool value);
     }
 }

@@ -13,7 +13,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
             switch (dp.DataType)
             {
                 case ModbusDataType.Bool:
-                    return registers[0] != 0;
+                    return GetBit(registers[0], dp.BitOffset);
 
                 case ModbusDataType.UInt16:
                     return ApplyScale(ReadUInt16(registers[0], dp.ByteOrder), dp);
@@ -38,6 +38,12 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 default:
                     return registers[0];
             }
+        }
+
+        private static bool GetBit(ushort reg, int bitOffset)
+        {
+            if (bitOffset < 0 || bitOffset > 15) bitOffset = 0;
+            return ((reg >> bitOffset) & 1) == 1;
         }
 
         private static double ApplyScale(double raw, ModbusDataPoint dp)

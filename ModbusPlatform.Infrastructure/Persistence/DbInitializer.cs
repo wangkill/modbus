@@ -22,6 +22,8 @@ namespace ModbusPlatform.Infrastructure.Persistence
             {
                 SeedModbusDemo(db);
             }
+
+            EmsModbusSeeder.Seed(db);
         }
 
         private static void SeedRbac(AppDbContext db)
@@ -46,9 +48,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             db.SaveChanges();
 
             foreach (var menu in db.AppMenus.ToList())
-            {
                 db.RoleMenus.Add(new RoleMenu { RoleId = adminRole.Id, MenuId = menu.Id });
-            }
             db.SaveChanges();
 
             var hasher = new PasswordHasher<AppUser>();
@@ -66,7 +66,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
             db.UserRoles.Add(new UserRole { UserId = admin.Id, RoleId = adminRole.Id });
             db.SaveChanges();
 
-            Console.WriteLine("[DbInitializer] RBAC 初始数据已写入 SQLite：admin / Admin@123");
+            System.Console.WriteLine("[DbInitializer] RBAC 初始数据已写入 SQLite：admin / Admin@123");
         }
 
         private static void SeedModbusDemo(AppDbContext db)
@@ -99,7 +99,6 @@ namespace ModbusPlatform.Infrastructure.Persistence
 
             serverPoint.Service = service;
             service.DataPoints.Add(serverPoint);
-
             db.ModbusServices.Add(service);
 
             var master = new ModbusService
@@ -131,12 +130,10 @@ namespace ModbusPlatform.Infrastructure.Persistence
 
             masterPoint.Service = master;
             master.DataPoints.Add(masterPoint);
-
             db.ModbusServices.Add(master);
             db.SaveChanges();
 
-            Console.WriteLine("[DbInitializer] Demo Modbus 服务已写入 SQLite");
+            System.Console.WriteLine("[DbInitializer] Demo Modbus 服务已写入 SQLite");
         }
     }
 }
-

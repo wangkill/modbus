@@ -49,6 +49,8 @@ namespace ModbusPlatform.Infrastructure.Persistence
                 e.Property(x => x.Name).IsRequired().HasMaxLength(200);
                 e.Property(x => x.Category).HasMaxLength(100);
                 e.Property(x => x.Description).HasMaxLength(1000);
+                e.Property(x => x.UnitName).HasMaxLength(50);
+                e.Property(x => x.Remark).HasMaxLength(500);
                 e.HasOne(x => x.Service)
                     .WithMany(s => s.DataPoints)
                     .HasForeignKey(x => x.ServiceId)
@@ -104,4 +106,3 @@ namespace ModbusPlatform.Infrastructure.Persistence
         }
     }
 }
-

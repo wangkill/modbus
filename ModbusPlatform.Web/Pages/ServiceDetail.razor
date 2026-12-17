@@ -97,7 +97,7 @@
 
         <div class="ref-toolbar" style="margin-bottom: 10px;">
             <div class="ref-toolbar-left">
-                <h6 class="mb-0 fw-semibold" style="font-size: 14px;">数据点列表</h6>
+                <h6 class="mb-0 fw-semibold" style="font-size: 14px;">数据点列表（共 @(_service.DataPoints?.Count ?? 0) 个）</h6>
             </div>
             <div class="ref-toolbar-right">
                 <select class="ref-select" @bind="_selectedCategory">
@@ -116,22 +116,23 @@
             <table class="ref-table">
                 <thead>
                     <tr>
-                        <th style="width: 70px;">序号</th>
+                        <th style="width: 60px;">序号</th>
                         <th>名称</th>
                         <th>数据分类</th>
                         <th>寄存器类型</th>
-                        <th style="width: 90px;">地址</th>
+                        <th style="width: 80px;">地址</th>
+                        <th style="width: 85px;">单位/位</th>
                         <th>数据类型</th>
-                        <th style="width: 100px;">当前值</th>
-                        <th style="width: 90px;">状态</th>
-                        <th style="width: 240px;">操作</th>
+                        <th style="width: 90px;">当前值</th>
+                        <th style="width: 85px;">状态</th>
+                        <th style="width: 230px;">操作</th>
                     </tr>
                 </thead>
                 <tbody>
                     @if (_filteredPoints == null || !_filteredPoints.Any())
                     {
                         <tr>
-                            <td colspan="9" class="text-muted" style="padding: 28px;">暂无数据点，请在下方添加</td>
+                            <td colspan="10" class="text-muted" style="padding: 28px;">暂无数据点，请在下方添加</td>
                         </tr>
                     }
                     else
@@ -148,6 +149,20 @@
                                 </td>
                                 <td>@dp.RegisterType</td>
                                 <td>@dp.Address</td>
+                                <td>
+                                    @if (!string.IsNullOrWhiteSpace(dp.UnitName))
+                                    {
+                                        <span>@dp.UnitName</span>
+                                    }
+                                    else if (dp.DataType == ModbusDataType.Bool)
+                                    {
+                                        <span class="text-muted">位@(dp.BitOffset)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">-</span>
+                                    }
+                                </td>
                                 <td>@dp.DataType</td>
                                 <td style="font-weight: 600; color: #1677ff;">@GetCurrentValue(dp)</td>
                                 <td>
@@ -171,8 +186,8 @@
                                                             style="width: 76px; height: 28px; padding: 2px 6px; font-size: 12px;"
                                                             value="@GetWriteInput(dp.Id)"
                                                             @onchange="e => SetWriteInput(dp.Id, e.Value?.ToString())">
-                                                        <option value="0">0 (False)</option>
-                                                        <option value="1">1 (True)</option>
+                                                        <option value="0">0</option>
+                                                        <option value="1">1</option>
                                                     </select>
                                                 }
                                                 else
@@ -394,7 +409,7 @@
                 (d.Category?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
-        _filteredPoints = q.OrderBy(d => d.Address).ToList();
+        _filteredPoints = q.OrderBy(d => d.Address).ThenBy(d => d.BitOffset).ToList();
     }
 
     private string FormatEndpoint(ModbusService s)
@@ -409,7 +424,7 @@
         if (TagStore.TryGet(dp.Id, out var v) && v != null)
         {
             if (v is bool b)
-                return b ? "1 (True)" : "0 (False)";
+                return b ? "1" : "0";
             return v.ToString();
         }
         return "(未采集)";
@@ -440,13 +455,9 @@
 
             bool ok;
             if (dp.RegisterType == ModbusRegisterType.Coil)
-            {
                 ok = RuntimeManager.TryWriteServerCoil(Id, _service.UnitId, dp.Address, boolVal);
-            }
             else
-            {
-                ok = RuntimeManager.TryWriteServerHoldingRegister(Id, _service.UnitId, dp.Address, boolVal ? (ushort)1 : (ushort)0);
-            }
+                ok = RuntimeManager.TryWriteServerHoldingBit(Id, _service.UnitId, dp.Address, dp.BitOffset, boolVal);
 
             if (ok)
                 TagStore.Set(dp.Id, boolVal);
@@ -496,13 +507,9 @@
 
         string category;
         if (_newDpCategory == "__NEW__")
-        {
             category = string.IsNullOrWhiteSpace(_customCategory) ? "未分类" : _customCategory.Trim();
-        }
         else
-        {
             category = string.IsNullOrWhiteSpace(_newDpCategory) ? "未分类" : _newDpCategory.Trim();
-        }
 
         using (var db = DbFactory.CreateDbContext())
         {
@@ -524,7 +531,6 @@
             await db.SaveChangesAsync();
         }
 
-        // 如果服务正在运行，重启以重新初始化从站寄存器区
         if (RuntimeManager.IsRunning(Id))
         {
             await RuntimeManager.StopAsync(Id);

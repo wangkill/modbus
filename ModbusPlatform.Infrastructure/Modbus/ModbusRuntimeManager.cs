@@ -96,7 +96,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 if (_running.TryRemove(serviceId, out var endpoint))
                 {
                     await endpoint.StopAsync();
-                    Console.WriteLine($"[ModbusRuntime] Stopped service {serviceId}");
+                    System.Console.WriteLine($"[ModbusRuntime] Stopped service {serviceId}");
                 }
             }
             finally
@@ -118,6 +118,17 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 return false;
 
             return server.TryWriteHoldingRegister(unitId, address, value);
+        }
+
+        public bool TryWriteServerHoldingBit(Guid serviceId, byte unitId, ushort address, int bitOffset, bool value)
+        {
+            if (!_running.TryGetValue(serviceId, out var endpoint))
+                return false;
+
+            if (!(endpoint is ModbusServerEndpoint server))
+                return false;
+
+            return server.TryWriteHoldingBit(unitId, address, bitOffset, value);
         }
 
         public bool TryWriteServerCoil(Guid serviceId, byte unitId, ushort address, bool value)
