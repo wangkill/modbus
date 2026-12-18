@@ -77,19 +77,21 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 try
                 {
                     var len = dp.Length == 0 ? (ushort)1 : dp.Length;
+                    var addr = ModbusAddressHelper.ToProtocolAddress(dp.RegisterType, dp.Address);
+
                     switch (dp.RegisterType)
                     {
                         case ModbusRegisterType.HoldingRegister:
-                            store.HoldingRegisters.WritePoints(dp.Address, new ushort[len]);
+                            store.HoldingRegisters.WritePoints(addr, new ushort[len]);
                             break;
                         case ModbusRegisterType.InputRegister:
-                            store.InputRegisters.WritePoints(dp.Address, new ushort[len]);
+                            store.InputRegisters.WritePoints(addr, new ushort[len]);
                             break;
                         case ModbusRegisterType.Coil:
-                            store.CoilDiscretes.WritePoints(dp.Address, new bool[len]);
+                            store.CoilDiscretes.WritePoints(addr, new bool[len]);
                             break;
                         case ModbusRegisterType.DiscreteInput:
-                            store.CoilInputs.WritePoints(dp.Address, new bool[len]);
+                            store.CoilInputs.WritePoints(addr, new bool[len]);
                             break;
                     }
                 }
@@ -139,27 +141,28 @@ namespace ModbusPlatform.Infrastructure.Modbus
             try
             {
                 var len = dp.Length == 0 ? (ushort)1 : dp.Length;
+                var addr = ModbusAddressHelper.ToProtocolAddress(dp.RegisterType, dp.Address);
 
                 switch (dp.RegisterType)
                 {
                     case ModbusRegisterType.HoldingRegister:
                     {
-                        var regs = store.HoldingRegisters.ReadPoints(dp.Address, len);
+                        var regs = store.HoldingRegisters.ReadPoints(addr, len);
                         return ModbusValueConverter.Convert(regs, dp);
                     }
                     case ModbusRegisterType.InputRegister:
                     {
-                        var regs = store.InputRegisters.ReadPoints(dp.Address, len);
+                        var regs = store.InputRegisters.ReadPoints(addr, len);
                         return ModbusValueConverter.Convert(regs, dp);
                     }
                     case ModbusRegisterType.Coil:
                     {
-                        var coils = store.CoilDiscretes.ReadPoints(dp.Address, len);
+                        var coils = store.CoilDiscretes.ReadPoints(addr, len);
                         return coils != null && coils.Length > 0 ? (object)coils[0] : null;
                     }
                     case ModbusRegisterType.DiscreteInput:
                     {
-                        var inputs = store.CoilInputs.ReadPoints(dp.Address, len);
+                        var inputs = store.CoilInputs.ReadPoints(addr, len);
                         return inputs != null && inputs.Length > 0 ? (object)inputs[0] : null;
                     }
                 }
@@ -178,7 +181,8 @@ namespace ModbusPlatform.Infrastructure.Modbus
 
             try
             {
-                store.HoldingRegisters.WritePoints(address, new[] { value });
+                var protocolAddress = ModbusAddressHelper.ToProtocolAddress(ModbusRegisterType.HoldingRegister, address);
+                store.HoldingRegisters.WritePoints(protocolAddress, new[] { value });
                 return true;
             }
             catch (Exception ex)
@@ -198,7 +202,8 @@ namespace ModbusPlatform.Infrastructure.Modbus
 
             try
             {
-                var regs = store.HoldingRegisters.ReadPoints(address, 1);
+                var protocolAddress = ModbusAddressHelper.ToProtocolAddress(ModbusRegisterType.HoldingRegister, address);
+                var regs = store.HoldingRegisters.ReadPoints(protocolAddress, 1);
                 ushort current = regs != null && regs.Length > 0 ? regs[0] : (ushort)0;
 
                 if (value)
@@ -206,7 +211,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 else
                     current &= (ushort)~(1 << bitOffset);
 
-                store.HoldingRegisters.WritePoints(address, new[] { current });
+                store.HoldingRegisters.WritePoints(protocolAddress, new[] { current });
                 return true;
             }
             catch (Exception ex)
@@ -223,7 +228,8 @@ namespace ModbusPlatform.Infrastructure.Modbus
 
             try
             {
-                store.CoilDiscretes.WritePoints(address, new[] { value });
+                var protocolAddress = ModbusAddressHelper.ToProtocolAddress(ModbusRegisterType.Coil, address);
+                store.CoilDiscretes.WritePoints(protocolAddress, new[] { value });
                 return true;
             }
             catch (Exception ex)

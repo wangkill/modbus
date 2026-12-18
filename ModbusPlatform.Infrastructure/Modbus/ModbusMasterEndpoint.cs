@@ -64,7 +64,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"[ModbusMaster] Read '{dp.Name}' failed: {ex.Message}");
+                            System.Console.WriteLine($"[ModbusMaster] Read '{dp.Name}' failed: {ex.Message}");
                             DisposeConnection();
                             break;
                         }
@@ -72,7 +72,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[ModbusMaster] '{_service.Name}' connection failed: {ex.Message}");
+                    System.Console.WriteLine($"[ModbusMaster] '{_service.Name}' connection failed: {ex.Message}");
                     DisposeConnection();
                 }
 
@@ -104,8 +104,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                     break;
 
                 default:
-                    throw new NotSupportedException(
-                        $"Master transport '{_service.TransportType}' is not supported in phase 3. Use Tcp or Rtu.");
+                    throw new NotSupportedException($"Master transport '{_service.TransportType}' is not supported.");
             }
         }
 
@@ -118,7 +117,6 @@ namespace ModbusPlatform.Infrastructure.Modbus
             try
             {
                 var connectTask = client.ConnectAsync(host, port);
-
                 if (!connectTask.Wait(5000))
                     throw new TimeoutException($"Connect to {host}:{port} timed out.");
 
@@ -128,7 +126,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 _master = _factory.CreateMaster(client);
                 _tcpClient = client;
 
-                Console.WriteLine($"[ModbusMaster] '{_service.Name}' connected to {host}:{port}");
+                System.Console.WriteLine($"[ModbusMaster] '{_service.Name}' connected to {host}:{port}");
             }
             catch
             {
@@ -159,7 +157,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 _master = _factory.CreateRtuMaster(adapter);
                 _serialPort = port;
 
-                Console.WriteLine($"[ModbusMaster] '{_service.Name}' opened {_service.SerialPortName}");
+                System.Console.WriteLine($"[ModbusMaster] '{_service.Name}' opened {_service.SerialPortName}");
             }
             catch
             {
@@ -171,12 +169,13 @@ namespace ModbusPlatform.Infrastructure.Modbus
         private void ReadPoint(ModbusDataPoint dp)
         {
             var unitId = _service.UnitId;
+            var addr = ModbusAddressHelper.ToProtocolAddress(dp.RegisterType, dp.Address);
 
             switch (dp.RegisterType)
             {
                 case ModbusRegisterType.Coil:
                 {
-                    var values = _master.ReadCoils(unitId, dp.Address, 1);
+                    var values = _master.ReadCoils(unitId, addr, 1);
                     if (values.Length > 0)
                         _store.Set(dp.Id, values[0]);
                     break;
@@ -184,7 +183,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
 
                 case ModbusRegisterType.DiscreteInput:
                 {
-                    var values = _master.ReadInputs(unitId, dp.Address, 1);
+                    var values = _master.ReadInputs(unitId, addr, 1);
                     if (values.Length > 0)
                         _store.Set(dp.Id, values[0]);
                     break;
@@ -193,7 +192,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 case ModbusRegisterType.HoldingRegister:
                 {
                     var count = GetRegisterCount(dp.DataType);
-                    var registers = _master.ReadHoldingRegisters(unitId, dp.Address, count);
+                    var registers = _master.ReadHoldingRegisters(unitId, addr, count);
                     _store.Set(dp.Id, ModbusValueConverter.Convert(registers, dp));
                     break;
                 }
@@ -201,7 +200,7 @@ namespace ModbusPlatform.Infrastructure.Modbus
                 case ModbusRegisterType.InputRegister:
                 {
                     var count = GetRegisterCount(dp.DataType);
-                    var registers = _master.ReadInputRegisters(unitId, dp.Address, count);
+                    var registers = _master.ReadInputRegisters(unitId, addr, count);
                     _store.Set(dp.Id, ModbusValueConverter.Convert(registers, dp));
                     break;
                 }

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.EntityFrameworkCore;
 using ModbusPlatform.Domain.Entities;
 using ModbusPlatform.Domain.Enums;
 
@@ -11,14 +12,31 @@ namespace ModbusPlatform.Infrastructure.Persistence
         public static void Seed(AppDbContext db)
         {
             const string serviceName = "EMS-Server-TCP";
-            if (db.ModbusServices.Any(s => s.Name == serviceName))
-                return;
+
+            var existing = db.ModbusServices
+                .Include(s => s.DataPoints)
+                .FirstOrDefault(s => s.Name == serviceName);
+
+            if (existing != null)
+            {
+                // 旧版本地址是 0 起（40001-40001=0），检测到旧数据则删除重建为 AMS 地址
+                var firstPoint = existing.DataPoints.FirstOrDefault(p => p.Name == "心跳（左舷）");
+                if (firstPoint != null && firstPoint.Address < 40001)
+                {
+                    db.ModbusServices.Remove(existing);
+                    db.SaveChanges();
+                }
+                else
+                {
+                    return;
+                }
+            }
 
             var service = new ModbusService
             {
                 Name = serviceName,
                 Category = "储能EMS",
-                Description = "根据 MODBUS数据.xlsx 导入的 EMS Modbus TCP 服务（40001 对应协议地址 0）",
+                Description = "根据 MODBUS数据.xlsx 导入的 EMS Modbus TCP 服务（地址直接对应 AMS 列 40001 起）",
                 Role = ModbusRole.Server,
                 TransportType = ModbusTransportType.Tcp,
                 Host = "127.0.0.1",
@@ -37,14 +55,12 @@ namespace ModbusPlatform.Infrastructure.Persistence
             db.ModbusServices.Add(service);
             db.SaveChanges();
 
-            System.Console.WriteLine($"[EmsModbusSeeder] 已创建 {serviceName}，共导入 {points.Count} 个数据点");
+            System.Console.WriteLine($"[EmsModbusSeeder] 已创建 {serviceName}，共导入 {points.Count} 个数据点（地址为 AMS 40001+）");
         }
 
         private static List<ModbusDataPoint> BuildAllDataPoints()
         {
             var list = new List<ModbusDataPoint>();
-
-            int Addr(int ams) => ams - 40001;
 
             void AddNumber(string category, string name, ModbusDataType dataType, string unit, double scale, int ams, string remark = null)
             {
@@ -56,7 +72,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
                     Scale = scale,
                     Offset = 0,
                     RegisterType = ModbusRegisterType.HoldingRegister,
-                    Address = (ushort)Addr(ams),
+                    Address = (ushort)ams,
                     Length = 1,
                     DataType = dataType,
                     ByteOrder = ModbusByteOrder.BigEndian,
@@ -67,7 +83,6 @@ namespace ModbusPlatform.Infrastructure.Persistence
 
             void AddBoolPack(string category, int ams, params string[] names)
             {
-                var baseAddr = Addr(ams);
                 for (int i = 0; i < names.Length; i++)
                 {
                     list.Add(new ModbusDataPoint
@@ -75,7 +90,7 @@ namespace ModbusPlatform.Infrastructure.Persistence
                         Name = names[i],
                         Category = category,
                         RegisterType = ModbusRegisterType.HoldingRegister,
-                        Address = (ushort)baseAddr,
+                        Address = (ushort)ams,
                         Length = 1,
                         BitOffset = i,
                         DataType = ModbusDataType.Bool,
@@ -94,18 +109,12 @@ namespace ModbusPlatform.Infrastructure.Persistence
             void AddPowerChannel(string prefix, int baseAms, bool isSecond)
             {
                 AddBoolPack($"{prefix}直流母排", baseAms,
-                    $"{prefix}直流母排电压高报警",
-                    $"{prefix}直流母排电压低报警",
-                    $"{prefix}直流母排绝缘低报警",
-                    $"{prefix}直流母排预充失败报警",
-                    $"{prefix}配电板综合故障",
-                    $"{prefix}电池进线断路器状态",
-                    $"{prefix}电池进线熔断器动作",
-                    $"{prefix}箱式电源柜本地/远程",
-                    $"{prefix}电池进线断路器急停",
-                    $"{prefix}EMS AC220V电源丢失报警",
-                    $"{prefix}EMS DC24V电源丢失报警",
-                    $"{prefix}EMS 冗余电源模块报警",
+                    $"{prefix}直流母排电压高报警", $"{prefix}直流母排电压低报警",
+                    $"{prefix}直流母排绝缘低报警", $"{prefix}直流母排预充失败报警",
+                    $"{prefix}配电板综合故障", $"{prefix}电池进线断路器状态",
+                    $"{prefix}电池进线熔断器动作", $"{prefix}箱式电源柜本地/远程",
+                    $"{prefix}电池进线断路器急停", $"{prefix}EMS AC220V电源丢失报警",
+                    $"{prefix}EMS DC24V电源丢失报警", $"{prefix}EMS 冗余电源模块报警",
                     $"{prefix}能量管理系统故障"
                 );
 
@@ -115,28 +124,19 @@ namespace ModbusPlatform.Infrastructure.Persistence
 
                 int invBase = isSecond ? 40033 : 40010;
                 AddBoolPack($"{prefix}日用逆变器", invBase,
-                    $"{prefix}日用逆变器运行",
-                    $"{prefix}日用逆变器急停",
-                    $"{prefix}日用逆变器警告",
-                    $"{prefix}日用逆变器故障",
-                    $"{prefix}日用逆变器快熔故障",
-                    $"{prefix}日用逆变器直流侧电压低报警",
-                    $"{prefix}日用逆变器过载报警",
-                    $"{prefix}日用逆变器通讯故障报警",
-                    $"{prefix}日用逆变器电抗器温度高预警",
-                    $"{prefix}日用逆变器冷却风机故障",
+                    $"{prefix}日用逆变器运行", $"{prefix}日用逆变器急停",
+                    $"{prefix}日用逆变器警告", $"{prefix}日用逆变器故障",
+                    $"{prefix}日用逆变器快熔故障", $"{prefix}日用逆变器直流侧电压低报警",
+                    $"{prefix}日用逆变器过载报警", $"{prefix}日用逆变器通讯故障报警",
+                    $"{prefix}日用逆变器电抗器温度高预警", $"{prefix}日用逆变器冷却风机故障",
                     $"{prefix}日用逆变器隔离变压器原边断路器合/分闸状态",
                     $"{prefix}日用逆变器隔离变压器副边断路器合/分闸状态",
-                    $"{prefix}日用逆变器启动失败报警",
-                    $"{prefix}日用逆变器预充失败报警",
-                    $"{prefix}日用逆变器放电指示",
-                    $"{prefix}日用逆变器充电指示"
+                    $"{prefix}日用逆变器启动失败报警", $"{prefix}日用逆变器预充失败报警",
+                    $"{prefix}日用逆变器放电指示", $"{prefix}日用逆变器充电指示"
                 );
                 AddBoolPack($"{prefix}日用逆变器", invBase + 1,
-                    $"{prefix}日用逆变器功率器件温度高预警",
-                    $"{prefix}日用逆变器预充磁故障",
-                    $"{prefix}日用逆变器功率器件温度高报警",
-                    $"{prefix}日用逆变器功率器件温度高故障"
+                    $"{prefix}日用逆变器功率器件温度高预警", $"{prefix}日用逆变器预充磁故障",
+                    $"{prefix}日用逆变器功率器件温度高报警", $"{prefix}日用逆变器功率器件温度高故障"
                 );
 
                 AddNumber($"{prefix}日用逆变器", $"{prefix}日用逆变器输入直流电压", ModbusDataType.UInt16, "V", 0.1, invBase + 2);
@@ -150,28 +150,18 @@ namespace ModbusPlatform.Infrastructure.Persistence
 
                 int propBase = isSecond ? 40041 : 40020;
                 AddBoolPack($"{prefix}推进系统", propBase,
-                    $"{prefix}推进系统报警",
-                    $"{prefix}推进变频器通讯故障",
-                    $"{prefix}推进变频器故障",
-                    $"{prefix}推进急停",
-                    $"{prefix}推进熔断器故障",
-                    $"{prefix}推进主断路器异常脱扣",
-                    $"{prefix}推进母排欠压",
-                    $"{prefix}推进电机DE温度过高故障",
-                    $"{prefix}推进电机NDE温度过高故障",
-                    $"{prefix}推进电机U相绕组温度过高故障",
-                    $"{prefix}推进电机V相绕组温度过高故障",
-                    $"{prefix}推进电机W相绕组温度过高故障",
-                    $"{prefix}推进电机推力轴承温度过高故障",
-                    $"{prefix}推进变频器模块温度过高故障",
-                    $"{prefix}推进电机过流故障（超150%）",
-                    $"{prefix}推进电机超速故障"
+                    $"{prefix}推进系统报警", $"{prefix}推进变频器通讯故障",
+                    $"{prefix}推进变频器故障", $"{prefix}推进急停",
+                    $"{prefix}推进熔断器故障", $"{prefix}推进主断路器异常脱扣",
+                    $"{prefix}推进母排欠压", $"{prefix}推进电机DE温度过高故障",
+                    $"{prefix}推进电机NDE温度过高故障", $"{prefix}推进电机U相绕组温度过高故障",
+                    $"{prefix}推进电机V相绕组温度过高故障", $"{prefix}推进电机W相绕组温度过高故障",
+                    $"{prefix}推进电机推力轴承温度过高故障", $"{prefix}推进变频器模块温度过高故障",
+                    $"{prefix}推进电机过流故障（超150%）", $"{prefix}推进电机超速故障"
                 );
                 AddBoolPack($"{prefix}推进系统", propBase + 1,
-                    $"{prefix}推进一级功率限制",
-                    $"{prefix}推进二级功率限制",
-                    $"{prefix}推进降速越控报警",
-                    $"{prefix}推进停机越控报警"
+                    $"{prefix}推进一级功率限制", $"{prefix}推进二级功率限制",
+                    $"{prefix}推进降速越控报警", $"{prefix}推进停机越控报警"
                 );
 
                 AddNumber($"{prefix}推进系统", $"{prefix}推进电机U相绕组温度", ModbusDataType.UInt16, "℃", 1, propBase + 2);
@@ -186,23 +176,12 @@ namespace ModbusPlatform.Infrastructure.Persistence
             AddPowerChannel("1#", 40004, false);
             AddPowerChannel("2#", 40030, true);
 
-            // 直流配电板水冷柜
             AddBoolPack("直流配电板水冷柜", 40050,
-                "直流母联隔离开关闭合状态",
-                "水冷装置综合故障",
-                "水冷装置冷却介质泄露",
-                "水冷装置供液流量低",
-                "水冷装置供液温度高",
-                "水冷装置回液压力低",
-                "水冷装置主泵电机故障",
-                "水冷装置备泵电机故障",
-                "水冷装置泵主电源故障",
-                "水冷装置泵备用电源故障",
-                "1#冷却水总用泵故障",
-                "1#冷却水总用泵运行反馈",
-                "1#冷却水总用泵过载反馈",
-                "2#冷却水总用泵故障",
-                "2#冷却水总用泵运行反馈",
+                "直流母联隔离开关闭合状态", "水冷装置综合故障", "水冷装置冷却介质泄露",
+                "水冷装置供液流量低", "水冷装置供液温度高", "水冷装置回液压力低",
+                "水冷装置主泵电机故障", "水冷装置备泵电机故障", "水冷装置泵主电源故障",
+                "水冷装置泵备用电源故障", "1#冷却水总用泵故障", "1#冷却水总用泵运行反馈",
+                "1#冷却水总用泵过载反馈", "2#冷却水总用泵故障", "2#冷却水总用泵运行反馈",
                 "2#冷却水总用泵过载反馈"
             );
 
