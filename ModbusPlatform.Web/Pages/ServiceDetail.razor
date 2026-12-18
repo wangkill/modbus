@@ -154,11 +154,11 @@
                                     {
                                         <span>@dp.UnitName</span>
                                     }
-                                    else if (dp.DataType == ModbusDataType.Bool)
+                                    @if (dp.DataType == ModbusDataType.Bool)
                                     {
-                                        <span class="text-muted">位@(dp.BitOffset)</span>
+                                        <span class="text-muted ms-1">位@(dp.BitOffset)</span>
                                     }
-                                    else
+                                    @if (string.IsNullOrWhiteSpace(dp.UnitName) && dp.DataType != ModbusDataType.Bool)
                                     {
                                         <span class="text-muted">-</span>
                                     }
@@ -232,57 +232,73 @@
                 </svg>
                 添加数据点
             </div>
-            <div class="row g-2 align-items-center">
-                <div class="col-md-2">
-                    <input class="form-control form-control-sm" placeholder="名称，如 HR-101" @bind="_newDpName" />
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select form-select-sm" @bind="_newDpCategory">
-                        @foreach (var cat in _categories)
-                        {
-                            <option value="@cat">@cat</option>
-                        }
-                        <option value="__NEW__">+ 新建分类...</option>
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select form-select-sm" @bind="_newDpRegisterType">
-                        @foreach (ModbusRegisterType t in Enum.GetValues(typeof(ModbusRegisterType)))
-                        {
-                            <option value="@t">@t</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <input type="number" class="form-control form-control-sm" placeholder="地址(如40001)" @bind="_newDpAddress" />
-                </div>
-                <div class="col-md-2">
-                    <select class="form-select form-select-sm" @bind="_newDpDataType">
-                        @foreach (ModbusDataType t in Enum.GetValues(typeof(ModbusDataType)))
-                        {
-                            <option value="@t">@t</option>
-                        }
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <button class="ref-btn ref-btn-primary w-100" @onclick="AddDataPointAsync">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                            <line x1="12" y1="5" x2="12" y2="19"/>
-                            <line x1="5" y1="12" x2="19" y2="12"/>
-                        </svg>
-                        添加
-                    </button>
-                </div>
+
+            <div class="d-flex flex-wrap gap-2 align-items-center">
+                <input class="form-control form-control-sm"
+                       style="width: 180px;"
+                       placeholder="名称，如 1#直流母排电压"
+                       @bind="_newDpName" />
+
+                <select class="form-select form-select-sm" style="width: 140px;" @bind="_newDpCategory">
+                    @foreach (var cat in _categories)
+                    {
+                        <option value="@cat">@cat</option>
+                    }
+                    <option value="__NEW__">+ 新建分类...</option>
+                </select>
+
+                <select class="form-select form-select-sm" style="width: 165px;" @bind="_newDpRegisterType">
+                    @foreach (ModbusRegisterType t in Enum.GetValues(typeof(ModbusRegisterType)))
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select>
+
+                <input type="number"
+                       class="form-control form-control-sm"
+                       style="width: 150px;"
+                       placeholder="地址(如 40004)"
+                       @bind="_newDpAddress" />
+
+                <select class="form-select form-select-sm" style="width: 120px;" @bind="_newDpDataType">
+                    @foreach (ModbusDataType t in Enum.GetValues(typeof(ModbusDataType)))
+                    {
+                        <option value="@t">@t</option>
+                    }
+                </select>
+
+                <input type="number"
+                       class="form-control form-control-sm"
+                       style="width: 110px;"
+                       min="0" max="15"
+                       placeholder="位偏移(0-15)"
+                       disabled="@(_newDpDataType != ModbusDataType.Bool)"
+                       title="@(_newDpDataType == ModbusDataType.Bool ? "Bool 在 16 位寄存器中的位偏移" : "仅 Bool 类型需要填写")"
+                       @bind="_newDpBitOffset" />
+
+                <button class="ref-btn ref-btn-primary" @onclick="AddDataPointAsync">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <line x1="12" y1="5" x2="12" y2="19"/>
+                        <line x1="5" y1="12" x2="19" y2="12"/>
+                    </svg>
+                    添加
+                </button>
             </div>
+
+            @if (_newDpDataType == ModbusDataType.Bool)
+            {
+                <div class="text-muted small mt-2">
+                    提示：Bool 类型会占用同一寄存器的一个位（0–15），例如地址 40004、位偏移 0 表示读取 40004 寄存器的第 0 位。
+                </div>
+            }
 
             @if (_newDpCategory == "__NEW__")
             {
-                <div class="row g-2 mt-2">
-                    <div class="col-md-4">
-                        <input class="form-control form-control-sm"
-                               placeholder="输入新分类名称，例如：上舱"
-                               @bind="_customCategory" />
-                    </div>
+                <div class="d-flex gap-2 mt-2">
+                    <input class="form-control form-control-sm"
+                           style="width: 260px;"
+                           placeholder="输入新分类名称，例如：上舱"
+                           @bind="_customCategory" />
                 </div>
             }
         </div>
@@ -306,6 +322,7 @@
     private ModbusRegisterType _newDpRegisterType = ModbusRegisterType.HoldingRegister;
     private ushort _newDpAddress;
     private ModbusDataType _newDpDataType = ModbusDataType.UInt16;
+    private int _newDpBitOffset = 0;
 
     private readonly Dictionary<Guid, string> _writeInputs = new Dictionary<Guid, string>();
     private System.Threading.Timer _timer;
@@ -511,6 +528,10 @@
         else
             category = string.IsNullOrWhiteSpace(_newDpCategory) ? "未分类" : _newDpCategory.Trim();
 
+        var bitOffset = _newDpDataType == ModbusDataType.Bool ? _newDpBitOffset : 0;
+        if (bitOffset < 0) bitOffset = 0;
+        if (bitOffset > 15) bitOffset = 15;
+
         using (var db = DbFactory.CreateDbContext())
         {
             var dp = new ModbusDataPoint
@@ -523,6 +544,7 @@
                 Address = _newDpAddress,
                 Length = 1,
                 DataType = _newDpDataType,
+                BitOffset = bitOffset,
                 Scale = 1,
                 Offset = 0
             };
@@ -540,6 +562,7 @@
 
         _newDpName = null;
         _newDpAddress = 0;
+        _newDpBitOffset = 0;
         _customCategory = null;
 
         await ReloadAsync();
@@ -573,6 +596,3 @@
         _timer?.Dispose();
     }
 }
-
-
-
